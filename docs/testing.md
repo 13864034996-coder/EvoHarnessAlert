@@ -2,7 +2,7 @@
 
 ## 当前结果（2026-11-23）
 
-在项目虚拟环境（Python 3.12，与 CI 一致）执行 `.venv/Scripts/python.exe -m pytest -q`：**485 passed、32 skipped**。
+在项目虚拟环境（Python 3.12，与 CI 一致）执行 `.venv/Scripts/python.exe -m pytest -q`：**429 passed、32 skipped**（在干净检出的提交上复现）。
 系统自带的 Python 3.9 无法收集测试（类型注解语法），必须用 `.venv`。
 
 32 个跳过全部是需要真实服务的集成测试：未设置 `TEST_DATABASE_URL`（MySQL）或 `TEST_REDIS_URL`（Redis）时跳过，

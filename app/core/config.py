@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,6 +24,14 @@ class Settings(BaseSettings):
     openai_extra_headers: dict[str, str] = {}
     openai_model: str = "gpt-4o-mini"
     openai_embedding_model: str = "text-embedding-3-small"
+    # ---- DeepSeek（新编排层 app/orchestration 专用，与上面旧链路的 OPENAI_* 互不影响）----
+    # 密钥只放在仓库根目录的 .env（已被 .gitignore 忽略）；SecretStr 保证打印配置或报错时不泄露。
+    deepseek_api_key: SecretStr = SecretStr("")
+    deepseek_base_url: str = "https://api.deepseek.com"
+    deepseek_model: str = "deepseek-chat"              # 工具型 Agent：JSON 输出，不开长思考
+    deepseek_reasoner_model: str = "deepseek-reasoner"  # Coordinator / Safety 按需开启推理
+    # 单次模型调用超时必须小于 90 秒任务租约，否则调用期间租约可能过期。
+    deepseek_timeout_seconds: float = 60.0
     database_url: str = "mysql+pymysql://evoalert:evoalert@127.0.0.1:13306/evoharness_alert?charset=utf8mb4"
     redis_url: str = "redis://127.0.0.1:6379/0"
     redis_memory_ttl_seconds: int = 86400

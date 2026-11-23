@@ -9,6 +9,32 @@ on:
 jobs:
   python:
     runs-on: ubuntu-latest
+    services:
+      # 编排层的队列、租约和并发认领必须在真实 Redis 上验证原子性。
+      redis:
+        image: redis:7.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      # 任务、Checkpoint、Artifact、RunTrace 的 fencing 写入与告警接入集成测试使用。
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: evoharness_alert_test
+          MYSQL_USER: evoalert
+          MYSQL_PASSWORD: evoalert
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,11 +45,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Compile app
-        run: python -m compileall app tests
+        run: python -m compileall -q app tests
       - name: Run tests
         env:
           AI_PROVIDER: mock
           DATABASE_URL: sqlite:///./target/ci-test.sqlite3
           REDIS_URL: redis://127.0.0.1:6379/15
           KNOWLEDGE_VECTOR_ENABLED: "false"
-        run: python -m unittest discover -s tests
+          TEST_REDIS_URL: redis://127.0.0.1:6379/14
+          TEST_DATABASE_URL: mysql+pymysql://evoalert:evoalert@127.0.0.1:3306/evoharness_alert_test?charset=utf8mb4
+        # 以前用 unittest discover，只能收集 TestCase 类，pytest 风格的测试函数全部被跳过。
+        run: python -m pytest -q -rs

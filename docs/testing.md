@@ -1,10 +1,37 @@
 # 功能点与单元测试
 
-最新增量：增加 `tests/test_replay_dataset.py` 的 100 条实际规则路由/样本契约检查和 1 条数据集整体检查后，全量结果为 **215 passed、3 skipped**。Playwright 另行验证了筛选、回放变体、备注、模拟接手、下载、接入、XSS、认证失败和响应式布局；不计入 pytest 数量。
+## 当前结果（2026-11-23）
 
-2026-09-25 执行 `python3 -m pytest -q`：**114 passed、3 skipped、4 warnings**。本轮增加 92 个测试场景（含参数化组合），此前为 22 passed、3 skipped。测试数量不是代码覆盖率，也不是生产容量或模型效果指标。
+在项目虚拟环境（Python 3.12，与 CI 一致）执行 `.venv/Scripts/python.exe -m pytest -q`：**485 passed、32 skipped**。
+系统自带的 Python 3.9 无法收集测试（类型注解语法），必须用 `.venv`。
 
-## 功能对照
+32 个跳过全部是需要真实服务的集成测试：未设置 `TEST_DATABASE_URL`（MySQL）或 `TEST_REDIS_URL`（Redis）时跳过，
+CI（`.github/workflows/test.yml`）会启动 MySQL 8.0 和 Redis 7.2 运行它们。本地结果**不能**证明 MySQL 事务、
+Redis 原子认领和租约在真实服务上成立；这部分以 CI 结果为准。
+
+测试数量不是代码覆盖率，也不是模型效果指标。模型效果见下文“真实模型回放”。
+
+历史记录：2026-09-25 为 114 passed、3 skipped；增加 `tests/test_replay_dataset.py` 后为 215 passed、3 skipped。
+
+## 新编排层（app/contracts、app/orchestration）
+
+| 功能点 | 测试文件 | 验证内容 |
+| --- | --- | --- |
+| 合同 Schema | `tests/test_contracts.py`（39） | 事实必须引用已登记证据；CONFIRMED 需两类独立实时证据；最多 3 个假设；Artifact 不可变、拒绝未知字段；Task 状态机合法/非法迁移、重试耗尽进死信；冻结样例一致性 |
+| Harness + Loop + 只读 Runtime | `tests/test_orchestration.py`（24） | P0 样例端到端通过评测；白名单外工具被拒且不到达 Runtime；只读 Runtime 自身拒绝写工具；编造证据被拒后修复；工具/模型调用/Token/墙钟预算；调用前预判剩余 Token 不足时不再调用；证据不足只发缺口报告 |
+| 持久化与队列 | `tests/test_orchestration_persistence.py`（63，其中 23 个需 MySQL/Redis） | fencing token 拒绝过期写入；发布原子且幂等；杀掉 Worker 后恢复并复用已成功的工具结果；P0 优先、同优先级 FIFO、预留槽位；并发认领不重复；Redis 丢失后从 MySQL 重建队列 |
+| Coordinator 编排 | `tests/test_workflow.py`（32） | 路由规则；规划缺必选 Skill 被拒；Coordinator 不能调工具；汇总不能编造证据、CONCLUDE 必须带报告；追加取证轮次与 Incident 预算；依赖阻塞与级联取消；全部 Skill 失败时升级 |
+| 处置闭环 | `tests/test_remediation.py`（40） | R3 必须人工审批；审批一次性且绑定状态；Safety 不通过即关闭；执行端只执行已审批动作；幂等键防重复执行；恢复验证失败升级 |
+| DeepSeek 接入 | `tests/test_llm_loop.py`（36） | 错误信息不回显密钥和正文；JSON 不合法只修复一次；每次 HTTP 调用单独留痕（Token、格式错误、错误位置附近原文）；修复后仍失败也计费；结尾多余括号确定性修正且仍走全部校验；提示词契约 |
+
+### 真实模型回放（不计入 pytest）
+
+`scripts/run_llm_replay.py` 用真实 DeepSeek 在冻结样例上回放，工具返回为冻结数据。最近一次（配置 1.3.0，批次
+`target/llm-replay/20261123-125336`，20 次）：20/20 通过全部 10 项检查，平均 35.6s、估算 ¥0.052/次。
+逐轮迭代、测量口径与局限见 `docs/config-changelog.md`。只有一个冻结样例时，重复次数衡量的是稳定性，不是跨场景准确率。
+
+## 既有告警平台
+
 
 | 功能点 | 测试文件 | 验证内容 |
 | --- | --- | --- |
@@ -32,7 +59,7 @@
 
 RAG 公式测试使用固定排名、独立手算期望值。当前 NDCG 的理想排序分母按已召回相关条目数计算；尚未改成完整金标集合的 IDCG。文档召回率按来源去重，Precision 按切片计数。它们是现有实现的计算口径，不能直接宣称满足生产金标评测标准。
 
-尚未实现的 Redis 分布式 Claim、持久化检查点、端到端租户隔离、四类独立 Skill 和真实工具证据链，没有用替身“模拟通过”验收。当前测试也不证明默认协调器的占位安全审查具备完整防护能力。
+Redis 分布式认领、持久化 Checkpoint 和四类独立 Skill 已在新编排层实现（见上文）；其中依赖真实 MySQL/Redis 的部分只在 CI 中验证。端到端租户隔离和真实（非冻结）工具证据链仍未实现，没有用替身“模拟通过”验收。旧告警平台默认协调器的占位安全审查不具备完整防护能力。
 
 ## 本轮回归修复
 
@@ -43,6 +70,8 @@ RAG 公式测试使用固定排名、独立手算期望值。当前 NDCG 的理�
 ## 运行方式
 
 ```bash
+.venv/Scripts/python.exe -m pytest -q                  # Windows；Linux/macOS 用 .venv/bin/python
+.venv/Scripts/python.exe scripts/run_llm_replay.py --runs 10   # 真实模型回放，需要 .env 中的 DEEPSEEK_API_KEY，会产生费用
 python3 -m pytest -q
 python3 -m pytest -q tests/test_queue_notifications.py
 python3 -m pytest -q tests/test_memory.py tests/test_coordinator_gates.py

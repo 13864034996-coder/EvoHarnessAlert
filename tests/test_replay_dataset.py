@@ -10,7 +10,7 @@ from app.core.config import Settings
 from app.schemas.dtos import AlertWebhookRequest
 from scripts.build_replay_dataset import build_dataset
 
-DATA = json.loads((Path(__file__).resolve().parents[1] / "app/static/fixtures/alert-replay-v1.json").read_text())
+DATA = json.loads((Path(__file__).resolve().parents[1] / "app/static/fixtures/alert-replay-v1.json").read_text(encoding="utf-8"))
 
 
 def test_dataset_is_reproducible_and_covers_spec_scenarios():

@@ -221,7 +221,7 @@ async def main():
         await expect(page.locator("#environment")).to_have_text("演练数据")
         assert await page.evaluate("window.injected === undefined")
         assert await page.evaluate("localStorage.length === 0 && sessionStorage.length === 0")
-        dataset = json.loads((Path(__file__).resolve().parents[1] / "app/static/fixtures/alert-replay-v1.json").read_text())
+        dataset = json.loads((Path(__file__).resolve().parents[1] / "app/static/fixtures/alert-replay-v1.json").read_text(encoding="utf-8"))
         dataset["cases"][0]["toolSnapshots"][0]["result"]["summary"] = PAYLOAD
         await page.route("**/fixtures/alert-replay-v1.json", lambda route: route.fulfill(content_type="application/json", body=json.dumps(dataset)))
         await page.reload()

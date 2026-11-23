@@ -50,8 +50,8 @@ class ChatService:
             async for token in self.ai.stream(outcome.response_messages):
                 assistant.append(token)
                 yield sse("token", ChatStreamEvent(type="token", sessionId=outcome.session_id, content=token).model_dump())
-        except Exception as exc:  # 流式失败：记录日志，客户端仍能收到 done 正常收尾
-            logger.warning("对话流式输出失败 session=%s: %s", outcome.session_id, exc, exc_info=True)
+        except Exception as exc:  # 流式失败：只记录异常类型，客户端仍能收到 done 正常收尾
+            logger.warning("对话流式输出失败 session=%s error_type=%s", outcome.session_id, type(exc).__name__)
 
         # 4) 完整回复写回会话记忆（空回复不写，避免污染历史）
         if assistant:

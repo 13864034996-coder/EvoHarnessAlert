@@ -1,63 +1,71 @@
 # 设计规格与当前代码对照
 
-核对日期：2026-09-25。来源：设计规格文档《自进化+Harness项目 1：告警助手代码级文档》。本文件记录本地源码核查，不代表文档里的所有目标已经实现。
+核对日期：2026-11-24（上一版 2026-09-25）。来源：设计规格文档《自进化+Harness项目 1：告警助手代码级文档》。
+本文件记录本地源码核查结果。“已实现”指代码与自动化测试存在；“已验证”另注明验证方式（单元测试、CI 中的真实 MySQL/Redis、真实模型回放）。
+不代表文档里的生产容量、真实数据源接入或模型效果目标已经达成。
 
-## 最关键的边界变化
+## 架构边界
 
-设计规格明确：Agent Loop（智能体循环）提出动作，Harness（编排控制层）控制流程和状态，Runtime（受控执行环境）执行动作并返回 Observation（执行观察结果）。当前 `EventDrivenAgentRuntimeService` 仍承担黑板协作编排，因此类名不能直接对应新规格的 Runtime。
+新编排层（`app/contracts`、`app/orchestration`）按规格实现：Agent Loop 提出动作，Harness 控制流程、预算、权限和状态，Runtime 执行已批准动作并返回 Observation。
+旧链路（`app/agents/*`、`EventDrivenAgentRuntimeService`、对话 Harness）仍在，用于对话排障；告警接入在开启 `ORCHESTRATION_ENABLED` 后同时交给新编排层。
 
 ```mermaid
 flowchart LR
-    A[告警接入] --> H[Harness：流程/预算/权限/状态]
-    H --> L[Agent Loop：提出动作或成果]
+    W[Webhook / Prometheus] --> I[AlertIngestService 落库聚合]
+    I --> S[OrchestrationService：快照 + Incident]
+    S --> H[Harness：流程/预算/权限/状态]
+    H --> L[Agent Loop：DeepSeek 提出动作]
     L --> H
-    H --> R[Runtime：执行已批准动作]
-    R --> O[Observation：结果与证据引用]
+    H --> R[Runtime：只读取证 / 已审批动作]
+    R --> O[Observation + Evidence]
     O --> H
-    H --> S[MySQL：任务/成果/检查点/审计]
+    H --> D[(MySQL：Task/Artifact/Checkpoint/Trace)]
+    H --> Q[(Redis：优先队列/租约)]
 ```
-
-以上是目标架构图，当前调用入口应从 `app/api/routes.py` 阅读：Webhook 进入 `AlertIngestService`；对话入口进入 `ChatService` 和 `AlertAgentHarness`。两条路径尚未统一为文档规定的 Incident 任务执行流程。
 
 ## 实现对照
 
-| 文档章节/能力 | 当前入口 | 当前状态和缺口 |
+| 文档章节/能力 | 当前入口 | 状态 | 验证与剩余缺口 |
+| --- | --- | --- | --- |
+| 0 全局配置与版本 | `app/orchestration/workflow.py`（`ORCHESTRATION_CONFIG_VERSION`）、`docs/config-changelog.md` | 已实现 | 配置变更都有版本、原因和回放数据；`tests/test_config_invariants.py` 检查首轮上限与 Incident 预算自洽 |
+| 2 告警模型与 P0-P3 | `app/services/alerting.py`、`app/orchestration/service.py` | 已实现 | 接入层归一化后冻结为 `AlertSnapshot`；快照字段来自标签，模型不能修改优先级 |
+| 3 模型与预算 | `app/orchestration/llm.py`、`harness.py` | 已实现、已验证 | DeepSeek 接入；任务级与 Incident 级 Token 预算、调用前预判、逐次调用留痕；真实回放验证 |
+| 5-7 Loop / Harness / Runtime | `app/orchestration/loop.py`、`harness.py`、`runtime.py` | 已实现、已验证 | Schema、证据引用、工具白名单、预算校验；只读回放 Runtime、未接入数据源时 `UnconnectedRuntime` 不伪造证据 |
+| 8 黑板、Claim、Checkpoint | `store.py`、`sql_store.py`、`queue.py`、`worker.py`、`recovery.py` | 已实现 | fencing token、原子认领、心跳、断点恢复与工具结果复用；真实 MySQL / Redis 部分只在 CI 中运行 |
+| 9 专家 Agent / 13 四类 Skill | `tools.py`、`prompts.py`、`workflow.py` | 已实现、已验证 | Coordinator（规划 / 汇总 / 追加取证）+ Problem / Event / Business / Host + Code Analysis；见下方回放结果 |
+| 10 上下文 | `llm.py`（`artifact_summary`） | 已实现 | 摘要交接保留全部证据 ID、假设状态、反证和缺口 |
+| 12 RAG | `app/services/es_retrieval.py`、`knowledge.py` | 已实现、本地容器验证 | ES BM25（cjk）+ kNN 双路召回、RRF 融合、TEI Reranker、按租户先过滤再召回。实测（`docs/testing.md`）：双路把 Hit@1 从 0.86 提到 0.97，但 Recall@5 从 0.91 降到 0.83；bge-reranker-base 在该评测上全面变差且 CPU 延迟约 7 秒，默认不开启。文档的 Qwen Reranker 未部署评测 |
+| 13.8 Skill 自进化 | `app/evolution/*`、`scripts/evolve_skill.py`、`skills/evolution/registry.json` | 已实现，首轮候选待审批 | 候选生成（防过拟合检查）→ 开发集 / 留出集门槛 → 四眼审批 → 灰度（哈希路由）→ 转正 / 自动回滚；影子评测重放生产任务的录制工具结果；灰度尚无真实流量 |
+| 14 MCP / 工具白名单 | `tools.py`（注册表与 Profile）、`app/mcp_tools/server.py` | 部分 | 编排层工具白名单、风险等级以注册表为准；生产日志 / 指标 / 调用链数据源未接入（只有冻结样例回放） |
+| 15 队列 | `queue.py`（Redis ZSET + Lua） | 已实现 | 逐级取队列、同级 FIFO、预留槽位；旧 `tool_queue.py` 仍服务于旧链路 |
+| 16 数据 | `sql_store.py`、`app/models/entities.py` | 已实现 | Incident / Task / Artifact / Checkpoint / Trace / Decision / Approval 表；旧表新增列通过 `bootstrap._add_missing_columns` 补齐 |
+| 17 权限 RBAC + ABAC | `app/core/access.py`、`remediation_flow.py`、`app/api/routes.py` | 已实现 | 角色权限 + 租户 / 环境 / 服务属性，默认拒绝；通配符只对平台管理员生效、管理员不审批；越权访问 Incident 返回 404；审批再由编排层按风险等级二次校验；旧管理接口（告警 / 事件列表）尚未按租户过滤 |
+| 18 报告 | `harness.py`、`evaluation.py` | 已实现 | 报告中的事实必须引用已登记证据，CONFIRMED 需两类独立证据；冲突证据保留 |
+| 19/21 数据与评测 | `fixtures/replay`（开发集 8）、`fixtures/holdout`（留出集 12）、`scripts/run_llm_replay.py` | 已实现、已验证 | 文档目标 100 条金标未达成；当前 20 个冻结样例，其中 16 个来自 RCAEval 公开数据集 |
+| 22 处置闭环 | `remediation.py`、`remediation_flow.py` | 已实现（执行端模拟） | R3 必须人工审批、审批一次性且绑定状态、幂等防重复执行、恢复验证；真实执行端未接入 |
+| 28 部署 | `Dockerfile`、`docker-compose.yml` | 部分 | 未验证文档的 4 核 8G 容量或 70–80 人并发 |
+
+## 真实模型回放结果（DeepSeek deepseek-chat，工具返回为冻结数据）
+
+| 数据集 | 结果 | 说明 |
 | --- | --- | --- |
-| 0 全局配置 | `app/core/config.py`、`.env.example` | 已有环境配置；未实现 Incident 冻结 config/skill/knowledge/context 版本的统一合同 |
-| 2 告警模型与 P0-P3 | `app/core/enums.py`、`app/services/alerting.py` | 已有四类类型与优先级归一、事件聚合；需对照外部优先级不可被模型修改的全部路径 |
-| 3 模型与预算 | `app/services/ai.py`、`agent_models.py` | 已有模型适配；文档的 DeepSeek/Qwen 配置、逐 Incident 累计预算和硬门槛未整体验收 |
-| 5-7 Loop/Harness/Runtime | `app/agents/harness.py`、`event_driven_runtime.py`、`app/sandbox/sandbox.py` | 现有职责与新规格不同；需拆分 Action/Observation 执行合同，统一 Harness 控制 |
-| 8 黑板与 Claim | `app/agents/events.py`、`coordinator.py`、`registry.py` | 有进程内任务/成果/事件；Redis 原子租约、心跳、重建和持久化检查点未完成 |
-| 9 专家 Agent | `app/agents/autonomous.py`、`app/services/mcp_client.py` | 已有通用协作基础；日志、链路、指标、变更、代码等真实数据源闭环尚需接入 |
-| 10 上下文 | `app/services/memory.py` | 已有脱敏、近期窗口和摘要；强证据字段保留与逐类型 Token 硬预算需补齐 |
-| 11 记忆 | `app/services/memory.py`、`app/agents/harness.py` | 对话 Harness 当前只写 Redis；没有 ChatSession/ChatMessage 表，不能宣称完整历史从 MySQL 回填 |
-| 12 RAG | `app/services/knowledge.py`、`vector_store.py` | 已有本地检索与可选向量组件；文档要求的 Elasticsearch 双路、权限前过滤、Qwen 重排与版本治理未完整实现 |
-| 13 Skills | `skills/alert_triage`、`skills/runbook_response`、`app/services/skills.py` | 两份通用技能及元数据校验；四类流程技能、能力技能、脚本合同与版本发布需补齐 |
-| 14 MCP | `app/mcp_tools/server.py`、`app/services/tool_governance.py` | 有工具接口与治理基础；生产工具白名单和参数权限需要端到端验收 |
-| 15 队列 | `app/services/tool_queue.py` | 当前 MySQL 任务扫描及线程池；未实现文档的四级 Redis ZSET、原子 Claim 和租约抢占规则 |
-| 16 数据 | `app/models/entities.py` | 已有告警、事件、工具任务、轨迹等表；新 Task/Artifact/Checkpoint 持久化合同需补齐 |
-| 17 权限 | `app/core/security.py`、`app/core/bootstrap.py` | 有 Basic/角色检查；不等于 tenant/environment/service 维度的 RBAC+ABAC 隔离 |
-| 18 报告 | `app/services/report.py`、`trace.py` | 有报告与轨迹基础；每项事实引用有效证据、冲突证据保留及强制验收需补齐 |
-| 19/21 数据与评测 | `app/rag_eval`、`tests`、`app/harness/runner.py` | 有 100 条中文样例；未形成文档要求的 100 条冻结工具结果金标回放集 |
-| 13.8 自进化 | Skill 文件与规格说明 | 未形成候选、离线评测、影子流量、审批、灰度和回滚闭环 |
-| 28 部署 | `Dockerfile`、`docker-compose.yml` | 有 MySQL/Redis/app 配置；未验证文档的 4 核 8G 容量或 70-80 人并发 |
+| 开发集（8 样例 × 10 次） | 78/80 通过全部检查，根因检查 80/80 | 用于迭代提示词，是开发集上的通过率 |
+| 留出集（12 案例 × 3 次） | 35/36 | 取数前提交协议、代码冻结；全部来自 Online Boutique 一个系统 |
+| 端到端 Webhook | 告警 → CONCLUDED 约 30 秒 | SQLite + 内存队列 + 回放数据源 |
 
 ## 规格自身需要统一的条目
 
-按文档第 0 章“单一约束来源”执行实现决策，并记录以下不一致：
+按文档第 0 章“单一约束来源”执行实现决策：
 
-1. 第 0 章 Coordinator 仅提出计划、不能直接执行工具；0.1 又列出其工具权限，后续章节还描述其直接维护状态。应统一为 Harness 读取上下文、执行提案，Coordinator 输出建议。
-2. 第 0 章重排主模型为 4B；12.8.1 标题写 0.6B。按主模型 4B、降级 0.6B 的配置合同解释，真实服务未接入前不报告模型效果。
-3. Skill 示例目录为 `problem-alert`，元数据名为 `problem-alert-skill`；当前 Registry 要求目录名与 name 相同。新增代码包需统一名称后再启用。
-4. 第 0 章 R2 写为 Safety+白名单，其他段落又要求 R2/R3 人审。写工具启用前必须统一动作级审批规则。
-5. 文档描述四条优先级队列，同时给出混合优先级 score 公式。实现时应明确为逐级取队列、同级按到达时间排序，并用原子领取测试验证，避免数值编码导致优先级交叉。
+1. Coordinator 是否能执行工具：已统一为 Coordinator 只输出决策，工具白名单为空（`COORDINATOR.allowed_tools`）。
+2. 重排模型 4B / 0.6B：本地验证用 bge-reranker-base（CPU 可运行），模型地址可配置；不报告文档模型的效果数字。
+3. Skill 命名：编排层使用 `problem-alert-skill@x.y.z` 形式的版本号，自进化注册表按该版本号管理；旧 `skills/` 目录的 Registry 未改动。
+4. R2 审批：已统一为 Safety 只能放行白名单内的 R2（`R2_SAFETY_ALLOWLIST`），其余 R2 / R3 人工审批，R4 一律拒绝。
+5. 优先级队列：已实现为逐级取队列、同级按到达时间排序，并有并发不重复认领测试。
 
-## 后续实施顺序与验收
+## 剩余缺口
 
-1. 固定配置和 Action/Observation/Artifact Schema；补一个 P0 下单失败的冻结证据样例，从输入到报告可离线回放。
-2. 建立统一 Harness、只读执行 Runtime、四类 Skill；验证无证据只能输出假设、动作越权被拒绝、模型/工具失败能收敛。
-3. MySQL 持久化 Task/Artifact/Checkpoint；Redis 原子租约、心跳和优先队列；验证重启恢复、并发不重复领取、P0 优先。
-4. 将工程 Harness 改为专用 MySQL 测试库，补租户与环境隔离、受限代码分析、真实工具适配和检索权限测试。
-5. 完成 100 条人工审核金标、检索模型评测、故障注入及容量测试，再发布文档规格对应版本。
-
-本次交付解决源码可分发、目录可读、配置与演示数据齐全及差距可核对的问题。后续功能点补测已达 114 passed、3 skipped，详见 [测试对照](testing.md)。生产规格实现依照上述顺序继续推进，单测不能替代完整生产验收。
+1. 生产数据源适配（日志、指标、调用链、发布、代码平台）：目前只有冻结样例回放与 `UnconnectedRuntime`。
+2. 金标规模：20 个冻结样例，距离文档的 100 条人工审核金标仍有差距；跨系统泛化（Train Ticket）未验证。
+3. 自进化灰度与影子需要真实流量才能产出有效数据；留出集只覆盖 Problem Skill，Host 等 Skill 的留出门槛目前为“不适用”。
+4. 旧管理接口的租户过滤、容量与并发测试。

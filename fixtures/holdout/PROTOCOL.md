@@ -42,3 +42,9 @@
 `re3ob_adservice_f3_3`、`re3ob_adservice_f5_3`、`re3ob_emailservice_f1_3`、`re3ob_emailservice_f2_3`、
 `re3ob_emailservice_f3_3`、`re3ob_emailservice_f4_3`。评测方式与 A 相同（每案例 3 次，一次性跑完，不改代码）。
 B 与 A 是同一故障组合的不同重复，二者相关，不能当作 12 个独立场景。
+
+## 记录（2026-11-24）：基础设施故障重跑
+
+首次运行中，从 `re3ob_adservice_f5_2` 第 3 次起网络中断（`DeepSeek 网络错误：ConnectError / RemoteProtocolError`），
+共 28 次运行未能完成模型调用（其中 27 次模型调用为 0）。这些运行不是 Agent 的判断结果，判为无效并重跑；
+有效的 8 次运行（adservice_f3_2、f3_3 各 3 次，adservice_f5_2 前 2 次）保留原结果，不重跑。重跑期间代码不变。

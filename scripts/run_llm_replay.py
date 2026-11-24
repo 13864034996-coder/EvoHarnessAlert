@@ -189,6 +189,15 @@ def main() -> int:
         summary = _summary(fixture, results, check_pass)
         batch.mkdir(parents=True, exist_ok=True)
         (batch / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+        # 基础设施故障：这些运行没有得到模型判断，不能当作 Agent 的结果。余额不足立即停；网络错误连续 2 次也停。
+        errors = " ".join(t["last_error"] or "" for t in r["tasks"].values())
+        r["infra_error"] = "HTTP 402" in errors or "网络错误" in errors
+        if "HTTP 402" in errors:
+            print("DeepSeek 余额不足（HTTP 402），中止本批次；本次运行判为无效", file=sys.stderr)
+            break
+        if len(results) >= 2 and results[-1]["infra_error"] and results[-2]["infra_error"]:
+            print("连续 2 次运行遇到网络错误，中止本批次", file=sys.stderr)
+            break
 
     total = len(results)
     print(f"\n=== 汇总：{summary['all_checks_passed_runs']}/{total} 次全部检查通过，"

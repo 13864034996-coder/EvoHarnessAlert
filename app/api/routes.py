@@ -1,6 +1,9 @@
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+import json
+import logging
+
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -28,19 +31,57 @@ def profile(user: Annotated[UserAccount, Depends(current_user)]):
     return {"id": user.id, "username": user.username, "displayName": user.display_name, "roles": [authority(role) for role in user.roles]}
 
 
+logger = logging.getLogger(__name__)
+
+
+def _submit_orchestration(http: Request, result) -> str | None:
+    """告警落库后交给新编排层；失败只记日志，不能影响告警接收。只处理 firing 状态的告警。"""
+    service = getattr(http.app.state, "orchestration", None)
+    if service is None or str(result.alert.status).upper() != "FIRING":  # 旧接入层把状态归一化为大写
+        return None
+    from app.orchestration.service import snapshot_from_event
+    alert = result.alert
+    try:
+        snapshot = snapshot_from_event(
+            event_id=alert.id, incident_id=result.incident.id if result.incident else None, title=alert.title,
+            labels=json.loads(alert.labels_json or "{}"), annotations=json.loads(alert.annotations_json or "{}"),
+            severity=alert.severity, alert_type=alert.alert_type, starts_at=alert.starts_at,
+            default_tenant=get_settings().orchestration_default_tenant)
+        return service.submit(snapshot)
+    except Exception as exc:
+        logger.warning("告警提交编排层失败 alert=%s error_type=%s", alert.id, type(exc).__name__)
+        return None
+
+
+def _response(result, orchestration_id: str | None) -> AlertIngestResponse:
+    return AlertIngestResponse(alertId=result.alert.id, incidentId=result.incident.id if result.incident else None, severity=result.alert.severity, alertType=result.alert.alert_type, status=result.alert.status, fingerprint=result.alert.fingerprint, queuedJobs=result.queued_jobs, orchestrationIncidentId=orchestration_id, message="告警已接收")
+
+
 @router.post("/api/alerts/webhook")
-async def ingest_webhook(request: AlertWebhookRequest, db: Annotated[Session, Depends(get_db)]):
+async def ingest_webhook(request: AlertWebhookRequest, http: Request, db: Annotated[Session, Depends(get_db)]):
     result = AlertIngestService(db, get_settings()).ingest_webhook(request)
-    return AlertIngestResponse(alertId=result.alert.id, incidentId=result.incident.id if result.incident else None, severity=result.alert.severity, alertType=result.alert.alert_type, status=result.alert.status, fingerprint=result.alert.fingerprint, queuedJobs=result.queued_jobs, message="告警已接收")
+    return _response(result, _submit_orchestration(http, result))
 
 
 @router.post("/api/alerts/prometheus")
-async def ingest_prometheus(payload: dict[str, Any], db: Annotated[Session, Depends(get_db)]):
+async def ingest_prometheus(payload: dict[str, Any], http: Request, db: Annotated[Session, Depends(get_db)]):
     try:
         results = AlertIngestService(db, get_settings()).ingest_prometheus(payload)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return {"message": f"已接收 {len(results)} 条 Prometheus 告警", "items": [AlertIngestResponse(alertId=item.alert.id, incidentId=item.incident.id if item.incident else None, severity=item.alert.severity, alertType=item.alert.alert_type, status=item.alert.status, fingerprint=item.alert.fingerprint, queuedJobs=item.queued_jobs, message="告警已接收").model_dump() for item in results]}
+    return {"message": f"已接收 {len(results)} 条 Prometheus 告警",
+            "items": [_response(item, _submit_orchestration(http, item)).model_dump() for item in results]}
+
+
+@router.get("/api/admin/orchestration/incidents/{incident_id}")
+def orchestration_incident(incident_id: str, http: Request, _: Annotated[UserAccount, Depends(require_admin)]):
+    service = getattr(http.app.state, "orchestration", None)
+    if service is None:
+        raise HTTPException(404, "新编排层未开启（ORCHESTRATION_ENABLED=false）")
+    try:
+        return service.describe(incident_id)
+    except KeyError:
+        raise HTTPException(404, "Incident 不存在") from None
 
 
 @router.get("/api/agent/status")

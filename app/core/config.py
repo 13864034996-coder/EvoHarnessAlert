@@ -32,6 +32,14 @@ class Settings(BaseSettings):
     deepseek_reasoner_model: str = "deepseek-reasoner"  # Coordinator / Safety 按需开启推理
     # 单次模型调用超时必须小于 90 秒任务租约，否则调用期间租约可能过期。
     deepseek_timeout_seconds: float = 60.0
+    # ---- 新编排层接入告警链路（默认关闭；开启后 Webhook / Prometheus 告警会开 Incident 并由后台线程推进）----
+    orchestration_enabled: bool = False
+    # unconnected：真实数据源未接入，所有工具返回 TOOL_NOT_CONNECTED；replay：用冻结样例当数据源（演示 / 联调）
+    orchestration_runtime: str = "unconnected"
+    orchestration_replay_fixture: str = ""
+    orchestration_queue: str = "redis"          # redis | memory
+    orchestration_workers: int = 2
+    orchestration_default_tenant: str = "default"
     database_url: str = "mysql+pymysql://evoalert:evoalert@127.0.0.1:13306/evoharness_alert?charset=utf8mb4"
     redis_url: str = "redis://127.0.0.1:6379/0"
     redis_memory_ttl_seconds: int = 86400

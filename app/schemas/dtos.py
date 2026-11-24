@@ -49,6 +49,7 @@ class AlertIngestResponse(BaseModel):
     status: str
     fingerprint: str
     queuedJobs: list[str]
+    orchestrationIncidentId: Optional[str] = None  # 新编排层的 Incident；未开启或提交失败时为空
     message: str
 
 

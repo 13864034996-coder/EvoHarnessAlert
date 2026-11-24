@@ -31,12 +31,21 @@ def create_app() -> FastAPI:
         worker = get_tool_queue_worker(get_settings())
         worker.start()
         app.state.tool_queue_worker = worker
+        app.state.orchestration = None
+        if get_settings().orchestration_enabled:
+            from app.orchestration.service import build_from_settings
+            service = build_from_settings(get_settings())
+            service.start()
+            app.state.orchestration = service
 
     @app.on_event("shutdown")
     def shutdown() -> None:
         worker = getattr(app.state, "tool_queue_worker", None)
         if worker is not None:
             worker.stop()
+        orchestration = getattr(app.state, "orchestration", None)
+        if orchestration is not None:
+            orchestration.stop()
 
     app.include_router(router)
     static_dir = Path(__file__).resolve().parent / "static"

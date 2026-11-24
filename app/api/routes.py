@@ -73,15 +73,48 @@ async def ingest_prometheus(payload: dict[str, Any], http: Request, db: Annotate
             "items": [_response(item, _submit_orchestration(http, item)).model_dump() for item in results]}
 
 
-@router.get("/api/admin/orchestration/incidents/{incident_id}")
-def orchestration_incident(incident_id: str, http: Request, _: Annotated[UserAccount, Depends(require_admin)]):
+def _authorized_incident(http: Request, incident_id: str, user: UserAccount, action):
+    """取 Incident 并做 RBAC + ABAC 判定；无权访问与不存在返回同样的 404，不泄露其他租户的 Incident 是否存在。"""
+    from app.core.access import Resource, authorize, subject_from_user
     service = getattr(http.app.state, "orchestration", None)
     if service is None:
         raise HTTPException(404, "新编排层未开启（ORCHESTRATION_ENABLED=false）")
     try:
-        return service.describe(incident_id)
+        incident = service.store.get_incident(incident_id)
     except KeyError:
         raise HTTPException(404, "Incident 不存在") from None
+    alert = incident.alert
+    decision = authorize(subject_from_user(user), action,
+                         Resource(incident.tenant_id, alert.environment, alert.service_id))
+    if not decision.allowed:
+        logger.info("拒绝访问 user=%s action=%s reason=%s", user.username, action.value, decision.reason)
+        raise HTTPException(404, "Incident 不存在")
+    return service, incident
+
+
+@router.get("/api/admin/orchestration/incidents/{incident_id}")
+def orchestration_incident(incident_id: str, http: Request, user: Annotated[UserAccount, Depends(current_user)]):
+    from app.core.access import Action
+    service, _ = _authorized_incident(http, incident_id, user, Action.VIEW_INCIDENT)
+    return service.describe(incident_id)
+
+
+@router.post("/api/admin/orchestration/incidents/{incident_id}/approvals/{action_id}")
+def orchestration_approve(incident_id: str, action_id: str, body: dict[str, Any], http: Request,
+                          user: Annotated[UserAccount, Depends(current_user)]):
+    """人工审批处置动作：先过 RBAC + ABAC，再由编排层按风险等级（APPROVER_ROLES）、租户、服务范围二次校验。"""
+    from app.core.access import Action, subject_from_user
+    from app.orchestration.remediation_flow import ApprovalError, Approver
+    service, incident = _authorized_incident(http, incident_id, user, Action.APPROVE_ACTION)
+    subject = subject_from_user(user)
+    approver = Approver(principal_id=user.username, principal_type="user", tenant_id=incident.tenant_id,
+                        roles=subject.approval_roles, service_scope=subject.services - {"*"})
+    try:
+        record = service.orchestrator.submit_approval(incident_id, action_id, approver,
+                                                      approve=bool(body.get("approve")), comment=str(body.get("comment", ""))[:500])
+    except ApprovalError as exc:
+        raise HTTPException(403, str(exc)) from None
+    return {"approvalId": record.approval_id, "approved": bool(body.get("approve"))}
 
 
 @router.get("/api/agent/status")
@@ -190,8 +223,15 @@ def admin_tool_audits(_: Annotated[UserAccount, Depends(require_admin)], db: Ann
 
 
 @router.post("/api/admin/knowledge")
-def ingest_knowledge(request: KnowledgeIngestRequest, _: Annotated[UserAccount, Depends(require_admin)], db: Annotated[Session, Depends(get_db)]):
-    chunks = KnowledgeService(db, get_settings()).ingest(request.source, request.content)
+def ingest_knowledge(request: KnowledgeIngestRequest, user: Annotated[UserAccount, Depends(current_user)], db: Annotated[Session, Depends(get_db)]):
+    from app.core.access import Action, Resource, authorize, subject_from_user
+    subject = subject_from_user(user)
+    if request.tenantId == "*" and not subject.is_admin:
+        raise HTTPException(403, "只有平台管理员能写入全局共享文档")
+    decision = authorize(subject, Action.MANAGE_KNOWLEDGE, Resource(request.tenantId))
+    if not decision.allowed:
+        raise HTTPException(403, decision.reason)
+    chunks = KnowledgeService(db, get_settings()).ingest(request.source, request.content, request.tenantId)
     return KnowledgeIngestResponse(source=request.source, chunks=chunks)
 
 

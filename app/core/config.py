@@ -54,6 +54,15 @@ class Settings(BaseSettings):
     knowledge_rerank_enabled: bool = True
     knowledge_vector_enabled: bool = False
     knowledge_vector_required: bool = False
+    # ---- 检索后端：local（数据库 BM25 + 可选 Chroma）| elasticsearch（ES 双路召回 + TEI 重排）----
+    knowledge_backend: str = "local"
+    elasticsearch_url: str = "http://127.0.0.1:9200"
+    elasticsearch_index: str = "evoharness-knowledge"
+    embedding_service_url: str = ""     # TEI /embed；为空则只用 BM25 一路
+    reranker_service_url: str = ""      # TEI /rerank；为空则不做模型重排
+    knowledge_es_recall_k: int = 50
+    knowledge_rrf_k: int = 60
+    knowledge_rerank_k: int = 20
     chroma_persist_dir: str = "data/chroma"
     chroma_collection_name: str = "evoharness_alert_knowledge"
     chroma_snapshot_dir: str = "data/chroma-snapshots"

@@ -59,6 +59,9 @@ class UserAccount(Base):
         default="ROLE_ADMIN",
     )
 
+    # ABAC 属性：{"tenants": [...], "environments": [...], "services": [...]}；为空表示没有任何授权。
+    attributes_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
     # 用户创建时间。
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
@@ -987,6 +990,9 @@ class KnowledgeChunk(Base):
         Text,
         nullable=True,
     )
+
+    # 文档所属租户；"*" 表示全局共享。检索时先按租户过滤再召回（ABAC）。
+    tenant_id: Mapped[str] = mapped_column(String(64), default="*", server_default="*", index=True)
 
     # Chunk 创建时间。
     created_at: Mapped[datetime] = mapped_column(

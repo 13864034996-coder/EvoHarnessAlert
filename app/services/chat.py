@@ -38,6 +38,9 @@ class ChatService:
 
     async def stream_chat(self, user: UserAccount, request: ChatRequest):
         """流式对话主循环；任何一步失败都不应中断 SSE，而是记录后发 done。"""
+        # 0) 知识检索范围：按用户的租户属性先过滤再召回（ABAC）
+        from app.core.access import knowledge_scope, knowledge_tenants, subject_from_user
+        knowledge_scope.set(knowledge_tenants(subject_from_user(user)))
         # 1) 业务编排：脱敏、运行时研判、记忆、轨迹
         outcome = self.agent_harness.run(user, request)
 

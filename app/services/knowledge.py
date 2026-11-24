@@ -46,7 +46,7 @@ class KnowledgeService:
         # 返回数据库中的知识分块总数
         return self.db.query(KnowledgeChunk).count()
 
-    def ensure_source(self, source: str, content: str) -> int:
+    def ensure_source(self, source: str, content: str, tenant_id: str = "*") -> int:
         # 确保某来源的分块已入库；内容不变则跳过，否则重新摄入
         chunks = chunk_text(content, self.settings.knowledge_chunk_size, self.settings.knowledge_chunk_overlap)  # 切分
         existing = [  # 取该来源已有内容
@@ -58,7 +58,7 @@ class KnowledgeService:
         ]
         if existing == chunks:  # 内容不变直接返回
             return len(existing)
-        return self.ingest(source, content)  # 变化则重摄
+        return self.ingest(source, content, tenant_id)  # 变化则重摄
 
     def status(self) -> dict:
         """ 
@@ -140,19 +140,21 @@ class KnowledgeService:
             raise RuntimeError("Chroma 持久化目录不存在，无法生成快照")
         return snapshot
 
-    def ingest(self, source: str, content: str) -> int:
+    def ingest(self, source: str, content: str, tenant_id: str = "*") -> int:
         # 摄入一份知识：切分、删除旧数据、入库、建向量索引
         chunks = chunk_text(content, self.settings.knowledge_chunk_size, self.settings.knowledge_chunk_overlap)  # 切分
         self._delete_vector_source(source)  # 删旧向量
         self.db.query(KnowledgeChunk).filter(KnowledgeChunk.source == source).delete()  # 删旧数据库记录
         rows = []  # 新分块行
         for index, chunk in enumerate(chunks):  # 逐块建行
-            row = KnowledgeChunk(source=source, source_index=index, content=chunk)  # 构造分块
+            row = KnowledgeChunk(source=source, source_index=index, content=chunk, tenant_id=tenant_id)  # 构造分块
             self.db.add(row)
             rows.append(row)
         self.db.flush()  # 落库取 ID
         self._index_vector_chunks(rows)  # 建向量索引
         self.db.commit()
+        if self.settings.knowledge_backend == "elasticsearch":
+            self._es_sync(force=True)
         return len(chunks)
 
     def ingest_file(self, filename: str, data: bytes) -> int:
@@ -164,14 +166,26 @@ class KnowledgeService:
             text = data.decode("utf-8", errors="ignore")
         return self.ingest(filename, text)
 
-    def retrieve(self, query: str, top_k: int | None = None) -> list[SearchResult]:
+    def retrieve(self, query: str, top_k: int | None = None, *,
+                 tenant_ids: tuple[str, ...] | None = None) -> list[SearchResult]:
         # 检索入口：向量+BM25 混合召回，再本地重排，最后展开最佳命中
         top_k = top_k or self.settings.knowledge_top_k  # 返回条数
+        if tenant_ids is None:  # 未显式指定时取当前请求的检索范围（ABAC，见 app/core/access.py）
+            from app.core.access import knowledge_scope
+            tenant_ids = knowledge_scope.get()
+        if self.settings.knowledge_backend == "elasticsearch":
+            return self._retrieve_es(query, top_k, tenant_ids)
         candidate_k = self._candidate_k(top_k)  # 候选条数
-        chunks = self.db.query(KnowledgeChunk).all()  # 全部分块
+        query_chunks = self.db.query(KnowledgeChunk)
+        if tenant_ids is not None:  # 先过滤再召回：只在可见租户和全局文档里检索
+            query_chunks = query_chunks.filter(KnowledgeChunk.tenant_id.in_(["*", *tenant_ids]))
+        chunks = query_chunks.all()  # 可见分块
         # Primary retrieval now uses hybrid recall: semantic vector candidates
         # plus BM25 keyword candidates, followed by deterministic local rerank.
         vector_results = self._retrieve_vector(query, candidate_k)  # 向量召回
+        if tenant_ids is not None:  # Chroma 不支持按租户预过滤：按可见分块 ID 后过滤，不能漏出其他租户的内容
+            visible = {chunk.id for chunk in chunks}
+            vector_results = [item for item in vector_results if item.chunk_id in visible]
         bm25_results = self._retrieve_bm25(query, candidate_k, chunks)  # BM25 召回
         ranked = self._fuse_and_rerank(query, vector_results, bm25_results, top_k)  # 融合重排
         if ranked:  # 有结果则展开最佳命中
@@ -244,6 +258,35 @@ class KnowledgeService:
         ]
         reranked.sort(key=lambda item: item.score, reverse=True)  # 降序
         return reranked[:top_k]  # 取前 top_k
+
+    # ------------------------------------------------------------ Elasticsearch 后端
+
+    def _es(self):
+        from app.services.es_retrieval import ElasticHybridRetriever, TeiEmbedder, TeiReranker
+        if getattr(self, "_es_retriever", None) is None:
+            s = self.settings
+            self._es_retriever = ElasticHybridRetriever(
+                s.elasticsearch_url, s.elasticsearch_index,
+                TeiEmbedder(s.embedding_service_url) if s.embedding_service_url else None,
+                TeiReranker(s.reranker_service_url) if s.reranker_service_url else None,
+                recall_k=s.knowledge_es_recall_k, rrf_k=s.knowledge_rrf_k, rerank_k=s.knowledge_rerank_k)
+        return self._es_retriever
+
+    def _es_sync(self, force: bool = False) -> None:
+        """数据库是知识的事实来源；ES 文档数与数据库不一致时整体重建索引（知识库规模下足够快）。"""
+        es = self._es()
+        rows = self.db.query(KnowledgeChunk).all()
+        if not force and es.count() == len(rows):
+            return
+        es.reset()
+        es.index_chunks([{"chunk_id": r.id, "source": r.source, "content": r.content,
+                          "tenant_id": r.tenant_id or "*"} for r in rows])
+
+    def _retrieve_es(self, query: str, top_k: int, tenant_ids: tuple[str, ...] | None) -> list[SearchResult]:
+        self._es_sync()
+        hits = self._es().retrieve(query, top_k, tenant_ids=tenant_ids,
+                                   use_rerank=self.settings.knowledge_rerank_enabled)
+        return [SearchResult(h.chunk_id, h.source, h.content, h.score) for h in hits]
 
     def _candidate_k(self, top_k: int) -> int:
         # 候选数至少为 top_k 与配置值的较大者

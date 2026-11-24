@@ -71,6 +71,7 @@ class IncidentNoteRequest(BaseModel):
 class KnowledgeIngestRequest(BaseModel):
     source: str
     content: str
+    tenantId: str = "*"  # "*" 为全局共享文档，只有平台管理员能写
 
 
 class KnowledgeIngestResponse(BaseModel):

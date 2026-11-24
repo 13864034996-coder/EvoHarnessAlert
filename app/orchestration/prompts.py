@@ -155,6 +155,10 @@ REMEDIATION_CONTRACT = """decision_draft 格式：
 最多 3 个动作，每个动作最多 3 项验证。不要把只观测到异常的 Event Host（如网关）当作处置目标。"""
 
 
+# 自进化注册的 Skill 版本 -> 该版本的 Skill 提示词（只替换 Skill 段；全局底线和输出契约不能被进化改写）。
+PROMPT_OVERRIDES: dict[str, str] = {}
+
+
 def safety_contract() -> str:
     checks = ", ".join(f'"{c.value}": true|false' for c in SafetyCheck)
     return f"""decision_draft 格式：
@@ -178,7 +182,9 @@ def system_prompt(profile: AgentProfile, task_kind: TaskKind) -> str:
         parts.append(ROLE_PROMPTS[ROLE_EVIDENCE])
     else:
         skill = next((s for s in SkillName if profile.skill_version.startswith(f"{s.value}-")), None)
-        if skill is not None:
+        if profile.skill_version in PROMPT_OVERRIDES:
+            parts.append(PROMPT_OVERRIDES[profile.skill_version])  # 自进化注册的版本
+        elif skill is not None:
             parts.append(SKILL_PROMPTS[skill])
     parts.append(ACTION_CONTRACT)
     # 需要写 Artifact 的角色：取证类 Agent，以及给出最终报告的汇总 Coordinator。

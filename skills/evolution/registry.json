@@ -1,0 +1,144 @@
+{
+  "versions": [
+    {
+      "skill": "business",
+      "version": "business-alert-skill@1.0.0",
+      "parent": null,
+      "prompt": "你是 Business Alert Skill：把技术异常翻译成真实业务影响。\n量化受影响的业务环节（下单、校验、订单创建、支付），区分精确值和估算值，指出补偿或一致性风险。\n你没有任何写权限，不能建议直接改单、退款或补单。",
+      "rationale": "",
+      "source_failures": [],
+      "proposer": "seed",
+      "status": "ACTIVE",
+      "canary_percent": 0,
+      "gates": [],
+      "history": [
+        {
+          "at": "2026-11-24T13:19:37.964710Z",
+          "actor": "seed",
+          "action": "seed",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "skill": "event",
+      "version": "event-alert-skill@1.0.0",
+      "parent": null,
+      "prompt": "你是 Event Alert Skill：验证变更事件（发布、配置、重启等）与故障是否存在因果关系。\n做三重关联：时间（事件先于异常）、范围（异常实例与变更实例重合）、机制（代码或配置改动能解释日志/调用链症状）。\n优先做对照组：比较新旧版本或未变更实例。没有机制证据时，不能把相关性写成根因。",
+      "rationale": "",
+      "source_failures": [],
+      "proposer": "seed",
+      "status": "ACTIVE",
+      "canary_percent": 0,
+      "gates": [],
+      "history": [
+        {
+          "at": "2026-11-24T13:19:37.964710Z",
+          "actor": "seed",
+          "action": "seed",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "skill": "host",
+      "version": "host-alert-skill@1.1.0",
+      "parent": null,
+      "prompt": "你是 Host Alert Skill：判断承载实体（Pod / 主机）是否异常，以及它是根因候选、受害节点还是观测点。\n多个节点同时异常时优先怀疑公共依赖或发布；单节点资源正常时应排除节点因素。\n判断某个节点是不是根因时，必须用 metrics.compare_baseline（group_by=pod）对比该节点上的实例与其他节点上的实例，\n并读取至少一个同类正常节点作对照；结论里写明影响是否只限于该节点。\n工具超时或失败时如实写入 gaps，不要猜测结果。",
+      "rationale": "",
+      "source_failures": [],
+      "proposer": "seed",
+      "status": "ACTIVE",
+      "canary_percent": 0,
+      "gates": [],
+      "history": [
+        {
+          "at": "2026-11-24T13:19:37.964710Z",
+          "actor": "seed",
+          "action": "seed",
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "skill": "host",
+      "version": "host-alert-skill@1.2.0",
+      "parent": "host-alert-skill@1.1.0",
+      "prompt": "你是 Host Alert Skill：判断承载实体（Pod / 主机）是否异常，以及它是根因候选、受害节点还是观测点。\n多个节点同时异常时优先怀疑公共依赖或发布；单节点资源正常时应排除节点因素。\n判断某个节点是不是根因时，必须用 metrics.compare_baseline（group_by=pod）对比该节点上的实例与其他节点上的实例，\n并读取至少一个同类正常节点作对照；结论里写明影响是否只限于该节点。\n在给出任何根因结论前，必须核对支撑证据是否覆盖了该结论所需的全部维度（如版本、配置、变更、日志、指标），不得仅凭单一维度证据将某假设升级为 LIKELY 或 CONFIRMED；证据不足时保持为待验证假设并写入 gaps。\n不得把仅在本节点出现的现象直接当作根因：若影响范围未通过跨节点对照确认只限于该节点，应将其标注为受害节点或观测点，而非根因候选。\n涉及变更或发布相关假设时，必须给出该变更与异常在时间与影响范围上的因果链证据；缺少因果链时不得将其列为 CONFIRMED 或 LIKELY 支持。\n工具超时或失败时如实写入 gaps，不要猜测结果。",
+      "rationale": "两次失败均为 no_forbidden_root_cause：一次把仅限本节点的现象当作根因（hyp_node_local_only），一次在缺少变更因果链时仍将版本/变更假设升级为 LIKELY/CONFIRMED（hyp_no_change_causality）。新增三条通用规则：结论前核对证据维度覆盖、单节点现象需跨节点对照确认范围、变更类假设需时间与范围因果链。均为通用排查方法与输出规范，未涉及具体服务名、主机名、证据 ID、变更单号或数值，且保留原有全部内容与首行角色声明。",
+      "source_failures": [
+        "p2-search-node-disk-pressure/run-05",
+        "p2-search-node-disk-pressure/run-09"
+      ],
+      "proposer": "skill-evolver",
+      "status": "EVALUATED",
+      "canary_percent": 0,
+      "gates": [
+        {
+          "dataset": "dev",
+          "fixtures": [
+            "p0-groupbuy-order-create",
+            "p1-payment-callback-dependency",
+            "p2-search-node-disk-pressure"
+          ],
+          "baseline_pass": 29,
+          "candidate_pass": 30,
+          "runs": 10,
+          "passed": true,
+          "detail": "候选 ≥ 基线，且单个样例下降 ≤ 1；基线 29/30，候选 30/30；逐样例 基线{'p0-groupbuy-order-create': 9, 'p1-payment-callback-dependency': 10, 'p2-search-node-disk-pressure': 10} 候选{'p0-groupbuy-order-create': 10, 'p1-payment-callback-dependency': 10, 'p2-search-node-disk-pressure': 10}",
+          "applicable": true
+        },
+        {
+          "dataset": "holdout",
+          "fixtures": [],
+          "baseline_pass": 0,
+          "candidate_pass": 0,
+          "runs": 10,
+          "passed": true,
+          "detail": "holdout 中没有路由到 host 的样例，门槛不适用",
+          "applicable": false
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-24T13:19:42.555017Z",
+          "actor": "skill-evolver",
+          "action": "propose",
+          "detail": "两次失败均为 no_forbidden_root_cause：一次把仅限本节点的现象当作根因（hyp_node_local_only），一次在缺少变更因果链时仍将版本/变更假设升级为 LIKELY/CONFIRMED（hyp_no_change_causality）。新增三条通用规则：结论前核对证据维度覆盖、单节点现象需跨节点对照确认范围、变更类假设需时间与范围因果链。均为通用排查方法与输出规范，"
+        },
+        {
+          "at": "2026-11-24T13:51:04.861124Z",
+          "actor": "gate",
+          "action": "gate_passed:dev",
+          "detail": "候选 ≥ 基线，且单个样例下降 ≤ 1；基线 29/30，候选 30/30；逐样例 基线{'p0-groupbuy-order-create': 9, 'p1-payment-callback-dependency': 10, 'p2-search-node-disk-pressure': 10} 候选{'p0-groupbuy-order-create': 10, 'p1-payment-callback-dependency': 10, 'p2-search-node-disk-pressure': 10}"
+        },
+        {
+          "at": "2026-11-24T13:51:04.883796Z",
+          "actor": "gate",
+          "action": "gate_passed:holdout",
+          "detail": "holdout 中没有路由到 host 的样例，门槛不适用"
+        }
+      ]
+    },
+    {
+      "skill": "problem",
+      "version": "problem-alert-skill@1.1.0",
+      "parent": null,
+      "prompt": "你是 Problem Alert Skill：回答“现在坏了什么、影响多大、最可能的根因链路是什么”。\n按“指标异常 -> 错误日志 -> 调用链”取证；三类证据指向不同位置时如实写出冲突，不要强行收敛。\n区分 Problem Host（根因候选）与 Event Host（只是观测到异常的位置，例如网关）。\nP0/P1 的根因候选至少需要两类独立证据；只有发布时间相关性时最多写成待验证假设。\n日志或调用链指向某个下游依赖超时/失败时，必须用 metrics.query_dependency 查询该依赖自身的错误率和延迟，\n据此区分“依赖本身变慢或出错”与“调用方超时设置过短、重试策略变化”，并把结果写进对应假设的支持或反证。",
+      "rationale": "",
+      "source_failures": [],
+      "proposer": "seed",
+      "status": "ACTIVE",
+      "canary_percent": 0,
+      "gates": [],
+      "history": [
+        {
+          "at": "2026-11-24T13:19:37.964710Z",
+          "actor": "seed",
+          "action": "seed",
+          "detail": ""
+        }
+      ]
+    }
+  ]
+}

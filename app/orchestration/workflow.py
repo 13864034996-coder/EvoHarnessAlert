@@ -36,6 +36,7 @@ from app.orchestration.tools import (
     COORDINATOR,
     COORDINATOR_SYNTHESIS_BUDGET,
     PROFILES_BY_VERSION,
+    profile_for_version,
     ROLE_EXECUTOR,
     ROLE_REMEDIATION,
     ROLE_SAFETY,
@@ -133,13 +134,16 @@ class IncidentOrchestrator(RemediationFlow):
     def __init__(self, store: RunStore, queue: TaskQueue, *,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
                  remediation_enabled: bool = False,
-                 approval_ttl: timedelta = DEFAULT_APPROVAL_TTL):
+                 approval_ttl: timedelta = DEFAULT_APPROVAL_TTL,
+                 skill_router: Callable[[str, AgentProfile], AgentProfile] | None = None):
         """remediation_enabled=False 对应文档 22 章“第一阶段只读诊断”：诊断收敛（CONCLUDED）即结束。"""
         self.store = store
         self.queue = queue
         self.clock = clock
         self.remediation_enabled = remediation_enabled
         self.approval_ttl = approval_ttl
+        # 灰度路由：给定 Incident 和当前激活版本，返回本次要用的 Skill 版本（自进化灰度用）。
+        self.skill_router = skill_router
 
     # ------------------------------------------------------------ 入口
 
@@ -163,7 +167,7 @@ class IncidentOrchestrator(RemediationFlow):
         """给 Worker 用：根据任务找到告警快照、Agent 档案、Loop，以及 Coordinator 的决策校验器。"""
 
         def resolve(task: Task) -> TaskAssignment:
-            profile = PROFILES_BY_VERSION[task.skill_version]
+            profile = profile_for_version(task.skill_version)
             alert = self.store.get_incident(task.incident_id).alert
             iid = task.incident_id
             # 执行器和验证器是确定性的：动作和阈值来自已审查/审批的计划，不交给模型。
@@ -329,6 +333,8 @@ class IncidentOrchestrator(RemediationFlow):
             deps = tuple(prefix + d for d in planned.depends_on)
             inputs = upstream + tuple(f"art-{d}" for d in deps)
             profile = self._profile(planned)
+            if self.skill_router is not None and planned.kind is TaskKind.SKILL:
+                profile = self.skill_router(incident.incident_id, profile)
             stage = Stage.INITIAL_TASK_DISPATCH if round_no == 1 else Stage.DYNAMIC_EVIDENCE_COLLECTION
             task = self._new_task(incident.alert, incident.incident_id, task_id, planned.kind, stage, profile,
                                   planned.goal, capability=planned.capability, depends_on=deps, inputs=inputs)

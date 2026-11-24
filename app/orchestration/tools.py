@@ -265,3 +265,14 @@ _RISK_ORDER = [RiskLevel.R0, RiskLevel.R1, RiskLevel.R2, RiskLevel.R3, RiskLevel
 
 def risk_exceeds(level: RiskLevel, ceiling: RiskLevel) -> bool:
     return _RISK_ORDER.index(level) > _RISK_ORDER.index(ceiling)
+
+
+# 自进化产生的 Skill 版本在运行期注册（候选、灰度、新激活版本）；代码里的版本始终可用，便于回滚。
+EXTRA_PROFILES: dict[str, AgentProfile] = {}
+
+
+def profile_for_version(skill_version: str) -> AgentProfile:
+    profile = PROFILES_BY_VERSION.get(skill_version) or EXTRA_PROFILES.get(skill_version)
+    if profile is None:
+        raise KeyError(f"未注册的 Skill 版本: {skill_version}")
+    return profile

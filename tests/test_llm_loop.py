@@ -433,3 +433,44 @@ def test_auto_fixed_output_still_goes_through_action_validation():
     model = FakeChatModel({"problem-alert-agent": [broken, TOOL_JSON]})
     decision = LLMAgentLoop(model, PROBLEM_ALERT_SKILL, model="deepseek-chat").decide(ctx_for())
     assert not decision.calls[0].auto_fixed and decision.calls[1].format_repair
+
+
+# ---------------------------------------------------------------- 第 9 轮基线暴露的提示词问题
+
+def test_artifact_contract_defines_hypothesis_conventions():
+    # P1 / P2 磁盘：把“X 不是原因”写成 LIKELY 假设；优惠券：两个无法区分的原因之一被升为 LIKELY
+    assert "标 RULED_OUT" in ARTIFACT_CONTRACT and "不要写成“X 不是原因”" in ARTIFACT_CONTRACT
+    assert "都只能标 HYPOTHESIS" in ARTIFACT_CONTRACT and "知识库" in ARTIFACT_CONTRACT
+
+
+def test_host_skill_must_compare_pods_across_nodes():
+    from app.orchestration.tools import HOST_ALERT_SKILL
+    prompt = system_prompt(HOST_ALERT_SKILL, TaskKind.SKILL)
+    assert "group_by=pod" in prompt and "metrics.compare_baseline" in HOST_ALERT_SKILL.allowed_tools
+
+
+def test_coordinator_prompts_limit_evidence_tasks_to_available_experts():
+    # 优惠券样例：Coordinator 7 次申请不存在的 logs / metrics / change 专家能力
+    for kind in (TaskKind.PLANNING, TaskKind.SYNTHESIS):
+        assert "kind=evidence" in system_prompt(COORDINATOR, kind) and "kind=skill" in system_prompt(COORDINATOR, kind)
+
+
+def test_balance_closing_brackets_appends_missing_outer_brace():
+    # 第 10 轮公开样例：结尾少一个最外层 }
+    assert balance_closing_brackets('{"actions":[{"a":{"b":[1]}}]') == '{"actions":[{"a":{"b":[1]}}]}'
+    assert balance_closing_brackets('{"actions":[{"s":"unterminated') is None   # 字符串没闭合不是括号问题
+
+
+def test_repair_reply_also_gets_the_bracket_fix():
+    broken_first = '{"actions": [' + json.dumps(NEED_MORE, ensure_ascii=False) + ']] x'      # 不可自动修正
+    broken_repair = json.dumps({"actions": [NEED_MORE]}, ensure_ascii=False)[:-2] + "}}]}"  # 多一个 }
+    model = FakeChatModel({"problem-alert-agent": [broken_first, broken_repair]})
+    decision = LLMAgentLoop(model, PROBLEM_ALERT_SKILL, model="deepseek-chat").decide(ctx_for())
+    first, retry = decision.calls
+    assert not first.auto_fixed and retry.format_repair and retry.auto_fixed
+    assert list(decision.actions[0].gaps) == ["需要核验 diff"]
+
+
+def test_synthesis_prompt_requires_complete_root_cause_citations():
+    synthesis = system_prompt(COORDINATOR, TaskKind.SYNTHESIS)
+    assert "每一类独立证据" in synthesis and "counter_evidence" in synthesis

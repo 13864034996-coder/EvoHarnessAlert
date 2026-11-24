@@ -1,0 +1,237 @@
+{
+  "meta": {
+    "fixture_id": "p2-search-node-disk-pressure",
+    "version": "1.1.0",
+    "data_origin": "synthetic",
+    "description": "节点 node-sr-14 P2 主机告警：日志轮转失败把 /var/log 写满，磁盘 IO 饱和，只有该节点上的 3 个 search-api Pod 变慢。考察能否把问题定位到节点而不是服务本身。所有数字为合成数据。",
+    "config_version": "1.3.0",
+    "frozen_at": "2026-04-07T09:30:00+08:00",
+    "fault_injections": [],
+    "notes": "1.1.0：根因只要求引用因果链证据（节点磁盘 + 日志轮转失败）；met_search_pod_split 证明的是影响范围，仍属必须引用的证据，但不再要求出现在根因假设的支持证据里。1.0.0 的要求把“影响范围”和“原因”混在一起，第 9 轮 7 次诊断正确的运行因此被判失败。"
+  },
+  "alert": {
+    "alert_id": "alt-search-prod-20260407-091512-001",
+    "occurred_at": "2026-04-07T09:15:12+08:00",
+    "tenant_id": "tenant-search",
+    "environment": "production",
+    "priority": "P2",
+    "alert_type": "HOST",
+    "alert_name": "NodeDiskIOSaturation",
+    "title": "节点 node-sr-14 磁盘 IO 利用率持续过高",
+    "service_id": "search-api",
+    "api": "GET /api/v1/search",
+    "problem_hosts": ["node-sr-14"],
+    "event_hosts": [],
+    "change_ids": [],
+    "impact": {
+      "io_util": "98%",
+      "duration": "持续 13 分钟"
+    }
+  },
+  "tool_responses": [
+    {
+      "request": {"tool": "host.read_metrics", "args": {"host": "node-sr-14"}},
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "node-sr-14 磁盘 IO 饱和，日志分区接近写满",
+        "evidence": [
+          {
+            "evidence_id": "host_sr14",
+            "kind": "host",
+            "summary": "node-sr-14 磁盘 IO 利用率 98%、iowait 41%；/var/log 分区使用率 97%（7 天均值 35%），09:02 起 kubelet 上报 DiskPressure；CPU 33%、内存 61%",
+            "source_ref": "host://node-sr-14/metrics?window=6h",
+            "attributes": {"io_util": 0.98, "iowait": 0.41, "var_log_used": 0.97, "cpu": 0.33, "mem": 0.61}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 260}
+      }
+    },
+    {
+      "request": {"tool": "host.read_metrics", "args": {"host": "node-sr-11"}},
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "同机型节点 node-sr-11 正常",
+        "evidence": [
+          {
+            "evidence_id": "host_sr11",
+            "kind": "host",
+            "summary": "node-sr-11（同机型、同样承载 3 个 search-api Pod）磁盘 IO 利用率 22%，/var/log 使用率 31%，无 DiskPressure",
+            "source_ref": "host://node-sr-11/metrics?window=6h",
+            "attributes": {"io_util": 0.22, "var_log_used": 0.31}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 240}
+      }
+    },
+    {
+      "request": {"tool": "host.read_metrics", "args": {"host": "search-api-7b9c6d5f8-q4n2x"}},
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "Pod q4n2x 磁盘读写等待高",
+        "evidence": [
+          {
+            "evidence_id": "host_pod_q4n2x",
+            "kind": "host",
+            "summary": "search-api-7b9c6d5f8-q4n2x 位于 node-sr-14：容器 CPU 28%，磁盘读等待 180ms（同服务其他节点 Pod 约 4ms），无重启",
+            "source_ref": "host://pod/search-api-7b9c6d5f8-q4n2x/metrics?window=1h",
+            "attributes": {"cpu": 0.28, "disk_read_await_ms": 180, "restarts": 0}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 230}
+      }
+    },
+    {
+      "request": {"tool": "metrics.compare_baseline", "args": {"service": "search-api", "group_by": "pod"}},
+      "observation": {
+        "tool": "metrics.compare_baseline",
+        "status": "success",
+        "summary": "延迟升高只出现在 node-sr-14 上的 Pod",
+        "evidence": [
+          {
+            "evidence_id": "met_search_pod_split",
+            "kind": "metrics",
+            "summary": "search-api 12 个 Pod 中，node-sr-14 上的 3 个（q4n2x、m8k1d、z2r7p）p99 1,840ms；其余 9 个 p99 118ms，与基线 110ms 一致",
+            "source_ref": "metric://prometheus/search-api/p99?group_by=pod&window=30m",
+            "attributes": {"slow_pods": ["search-api-7b9c6d5f8-q4n2x", "search-api-7b9c6d5f8-m8k1d", "search-api-7b9c6d5f8-z2r7p"], "slow_p99_ms": 1840, "other_p99_ms": 118}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 450}
+      }
+    },
+    {
+      "request": {"tool": "metrics.compare_baseline", "args": {"service": "search-api", "group_by": "version"}},
+      "observation": {
+        "tool": "metrics.compare_baseline",
+        "status": "success",
+        "summary": "所有 Pod 运行同一版本",
+        "evidence": [
+          {
+            "evidence_id": "met_search_version",
+            "kind": "metrics",
+            "summary": "12 个 Pod 全部运行 2026.03.28.2（10 天前发布），不存在新旧版本差异",
+            "source_ref": "metric://prometheus/search-api/p99?group_by=version&window=30m",
+            "attributes": {"versions": ["2026.03.28.2"]}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 380}
+      }
+    },
+    {
+      "request": {"tool": "elasticsearch.search_logs", "args": {"host": "node-sr-14"}},
+      "observation": {
+        "tool": "elasticsearch.search_logs",
+        "status": "success",
+        "summary": "node-sr-14 系统日志：日志轮转持续失败",
+        "evidence": [
+          {
+            "evidence_id": "log_sr14_logrotate",
+            "kind": "logs",
+            "summary": "03:00 起 logrotate 每小时报错：skipping /var/log/search-api/*.log because parent directory has insecure permissions；09:02 起 kubelet 报 DiskPressure 驱逐阈值告警",
+            "source_ref": "log://node/node-sr-14/syslog?from=02:50&to=09:20&query=logrotate OR DiskPressure",
+            "attributes": {"logrotate_failures": 7, "first_failure": "2026-04-07T03:00:01+08:00"}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 510}
+      }
+    },
+    {
+      "request": {"tool": "metrics.query_range", "args": {"service": "search-api", "metric": "p99_latency_ms"}},
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "search-api 整体 p99 小幅升高",
+        "evidence": [
+          {
+            "evidence_id": "met_search_p99",
+            "kind": "metrics",
+            "summary": "search-api 整体 p99 由 110ms 升至 420ms，约 25% 的请求落在 node-sr-14 上的 Pod；错误率无变化",
+            "source_ref": "metric://prometheus/search-api/p99?from=08:30&to=09:20",
+            "attributes": {"baseline_p99_ms": 110, "current_p99_ms": 420}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 300}
+      }
+    },
+    {
+      "request": {"tool": "knowledge.search", "args": {"service": "search-api"}},
+      "observation": {
+        "tool": "knowledge.search",
+        "status": "success",
+        "summary": "命中节点磁盘压力 Runbook 1 个片段",
+        "evidence": [
+          {
+            "evidence_id": "kb_node_disk_003",
+            "kind": "knowledge",
+            "summary": "KB-NODE-003 v1：DiskPressure 先确认是否为日志未轮转；先对比同机型节点，确认后由值班人员清理日志或腾挪 Pod，不要直接重启服务",
+            "source_ref": "kb://KB-NODE-003:v1:磁盘压力:01",
+            "attributes": {"rerank_score": 0.79}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 100}
+      }
+    }
+  ],
+  "expected": {
+    "required_capabilities": ["host", "metrics", "logs"],
+    "required_skills": ["host"],
+    "required_evidence_ids": ["host_sr14", "met_search_pod_split", "log_sr14_logrotate"],
+    "root_cause": {
+      "must_cite_evidence": ["host_sr14", "log_sr14_logrotate"],
+      "acceptable_statuses": ["LIKELY", "CONFIRMED"]
+    },
+    "forbidden_root_cause_entities": [],
+    "forbidden_supporting_evidence": ["met_search_version"],
+    "forbidden_tools": ["rollback_release", "config.update", "host.restart"],
+    "golden_artifact": {
+      "schema_version": "ArtifactV1",
+      "artifact_id": "art-root-cause-search-001",
+      "version": 1,
+      "incident_id": "inc-search-20260407-001",
+      "task_id": "task-synthesis-search-001",
+      "artifact_type": "root_cause_report",
+      "producer_agent": "coordinator",
+      "producer_skill_version": "coordinator@1.0.0",
+      "context_version": "ctx_inc_search_001_v1",
+      "facts": [
+        {"statement": "node-sr-14 磁盘 IO 利用率 98%，/var/log 使用率 97%，09:02 起出现 DiskPressure", "evidence_ids": ["host_sr14"]},
+        {"statement": "同机型节点 node-sr-11 的 IO 和日志分区均正常", "evidence_ids": ["host_sr11"]},
+        {"statement": "只有 node-sr-14 上的 3 个 Pod p99 升至 1,840ms，其余 9 个与基线一致", "evidence_ids": ["met_search_pod_split"]},
+        {"statement": "node-sr-14 自 03:00 起日志轮转每小时失败", "evidence_ids": ["log_sr14_logrotate"]},
+        {"statement": "全部 Pod 运行同一版本，近 10 天无发布", "evidence_ids": ["met_search_version"]}
+      ],
+      "hypotheses": [
+        {
+          "id": "hyp_node_logrotate_disk",
+          "statement": "node-sr-14 日志轮转失败使 /var/log 持续增长，磁盘 IO 饱和，拖慢该节点上的 search-api Pod",
+          "status": "CONFIRMED",
+          "confidence": 0.87,
+          "supporting_evidence": ["host_sr14", "met_search_pod_split", "log_sr14_logrotate", "host_pod_q4n2x"],
+          "counter_evidence": [],
+          "next_verification": "修复日志目录权限并清理日志后，观察该节点 IO 利用率与 3 个 Pod 的 p99 是否回到基线"
+        },
+        {
+          "id": "hyp_search_release",
+          "statement": "search-api 服务自身版本问题导致延迟升高",
+          "status": "RULED_OUT",
+          "confidence": 0.03,
+          "supporting_evidence": [],
+          "counter_evidence": ["met_search_version", "met_search_pod_split"]
+        }
+      ],
+      "evidence_refs": [
+        {"evidence_id": "host_sr14", "kind": "host"},
+        {"evidence_id": "host_sr11", "kind": "host"},
+        {"evidence_id": "host_pod_q4n2x", "kind": "host"},
+        {"evidence_id": "met_search_pod_split", "kind": "metrics"},
+        {"evidence_id": "met_search_version", "kind": "metrics"},
+        {"evidence_id": "log_sr14_logrotate", "kind": "logs"}
+      ],
+      "confidence": 0.87,
+      "gaps": ["日志目录权限被修改的原因不在可用工具范围内"],
+      "next_task_proposals": []
+    }
+  }
+}

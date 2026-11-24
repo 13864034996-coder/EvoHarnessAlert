@@ -47,16 +47,20 @@ from app.orchestration.worker import Resolver, TaskAssignment, TaskQueue, _ms
 
 # 文档 0 章 orchestration.max_parallel_evidence_tasks：(首轮影响核验, 追加轮根因核验)
 MAX_PARALLEL: dict[Severity, tuple[int, int]] = {
-    Severity.P0: (4, 5), Severity.P1: (3, 4), Severity.P2: (2, 2), Severity.P3: (2, 2),
+    # 1.4.0：首轮上限必须不小于路由规则可能要求的必选 Skill 数（P1 最多 4 个，P2/P3 最多 3 个），
+    # 否则 Coordinator 的合规计划必然被拒、只能走兜底计划。由 tests/test_config_invariants.py 保证。
+    Severity.P0: (4, 5), Severity.P1: (4, 4), Severity.P2: (3, 2), Severity.P3: (3, 2),
 }
 # 文档 0 章 incident_priority：(输入 Token, 输出 Token)
 INCIDENT_BUDGET: dict[Severity, tuple[int, int]] = {
-    Severity.P0: (120_000, 18_000), Severity.P1: (80_000, 12_000),
-    Severity.P2: (40_000, 6_000), Severity.P3: (24_000, 3_000),
+    # 1.4.0：按“首轮最坏情况（上限个最贵任务 + 规划 + 汇总预留，全部按任务上限计）”定额，
+    # 由 tests/test_config_invariants.py 保证。原 P1/P2/P3 值连必选 Skill 都放不下。
+    Severity.P0: (120_000, 18_000), Severity.P1: (80_000, 13_000),
+    Severity.P2: (60_000, 11_000), Severity.P3: (60_000, 11_000),
 }
 MAX_COORDINATOR_RUNS = 3
 # 编排配置版本：任何预算 / 上限的修改都要提升版本并在 docs/config-changelog.md 记录原因（文档 0 章）。
-ORCHESTRATION_CONFIG_VERSION = "1.3.0"
+ORCHESTRATION_CONFIG_VERSION = "1.4.0"
 
 DONE = frozenset({TaskStatus.ARTIFACT_PUBLISHED, TaskStatus.COMPLETED})
 FAILED_FINAL = frozenset({TaskStatus.DEAD_LETTER, TaskStatus.CANCELLED})

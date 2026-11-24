@@ -212,7 +212,24 @@ def test_task_invariants():
 
 def test_all_fixtures_load():
     fixtures = iter_fixtures()
-    assert [f.meta.fixture_id for f in fixtures] == ["p0-groupbuy-order-create"]
+    synthetic = [f.meta.fixture_id for f in fixtures if f.meta.data_origin == "synthetic"]
+    assert synthetic == ["p0-groupbuy-order-create", "p1-payment-callback-dependency",
+                         "p2-coupon-redeem-insufficient", "p2-search-node-disk-pressure"]
+    public = [f for f in fixtures if f.meta.data_origin == "public_dataset"]
+    assert len(public) == 4
+    for f in public:
+        assert f.meta.source and f.meta.license and f.meta.citation
+        # 只提交派生摘要：样例目录里不能有原始遥测文件
+        assert sorted(p.name for p in (FIXTURE_ROOT / f.meta.fixture_id).iterdir()) == ["fixture.json"]
+
+
+def test_public_dataset_fixture_requires_attribution():
+    from app.contracts.replay import FixtureMeta
+    base = dict(fixture_id="x", version="1", description="d", config_version="1", frozen_at="2026-01-01T00:00:00Z")
+    with pytest.raises(ValueError, match="source、license 和 citation"):
+        FixtureMeta(data_origin="public_dataset", **base)
+    with pytest.raises(ValueError):
+        FixtureMeta(data_origin="production", **base)
 
 
 def test_p0_fixture_contents():

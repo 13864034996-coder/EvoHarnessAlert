@@ -199,10 +199,12 @@ def main() -> int:
 
 
 def _summary(fixture, results: list[dict], check_pass: Counter) -> dict:
+    from app.orchestration.workflow import ORCHESTRATION_CONFIG_VERSION
     total = len(results)
     roles = sorted({k for r in results for k in r["max_single_call_input_tokens"]})
     return {
         "fixture": f"{fixture.meta.fixture_id}@{fixture.meta.version}",
+        "config_version": ORCHESTRATION_CONFIG_VERSION,
         "runs": total,
         "all_checks_passed_runs": sum(all(r["passed"].values()) for r in results),
         "check_pass_rate": {k: f"{v}/{total}" for k, v in sorted(check_pass.items())},

@@ -346,6 +346,9 @@ def balance_closing_brackets(content: str) -> str | None:
             if content[i:].strip(" \t\r\n}]"):
                 return None
             return content[:i] + "".join("}" if c == "{" else "]" for c in reversed(stack))
+    if stack and not in_string:
+        # 第 10 轮：结尾少写了最外层的 }（finish_reason=stop，不是截断），按括号栈补齐。
+        return content.rstrip() + "".join("}" if c == "{" else "]" for c in reversed(stack))
     return None
 
 
@@ -386,8 +389,13 @@ class LLMAgentLoop:
                 actions = self._parse(retry)
                 calls.append(_call_record(retry, repair=True))
             except ValueError as again:
-                calls.append(_call_record(retry, repair=True, error=again))
-                raise ModelOutputError(f"格式修复后仍不合法：{again}", tuple(calls)) from None
+                # 修复回复同样先尝试确定性的括号修正（第 10 轮：修复回复多一个 }，原本可以修好）
+                fixed = self._auto_fix(retry, again)
+                if fixed is None:
+                    calls.append(_call_record(retry, repair=True, error=again))
+                    raise ModelOutputError(f"格式修复后仍不合法：{again}", tuple(calls)) from None
+                calls.append(_call_record(retry, repair=True, error=again, auto_fixed=True))
+                actions = fixed
         return Decision(actions=actions, input_tokens=sum(c.input_tokens for c in calls),
                         output_tokens=sum(c.output_tokens for c in calls), calls=tuple(calls))
 

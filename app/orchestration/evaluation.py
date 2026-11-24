@@ -81,24 +81,29 @@ def evaluate(fixture: ReplayFixture, outcome: TaskOutcome, events: tuple[TraceEv
 
 
 def _check_artifact(report: EvalReport, expected, artifact) -> None:
-    """结论层面：是否引用必需证据、根因是否命中、是否把禁止实体判成根因。"""
+    """结论层面：是否引用必需证据、根因是否命中、是否把禁止实体或禁止证据当成根因依据。"""
     cited = {ref.evidence_id for ref in artifact.evidence_refs} if artifact else set()
     missing = sorted(set(expected.required_evidence_ids) - cited)
     report.add("required_evidence_cited", not missing, f"缺少 {missing}" if missing else "")
 
     hypotheses = artifact.hypotheses if artifact else ()
+    asserted = [h for h in hypotheses if h.status in (HypothesisStatus.LIKELY, HypothesisStatus.CONFIRMED)]
     root = expected.root_cause
-    matched = [
-        h.id for h in hypotheses
-        if h.status in root.acceptable_statuses and set(root.must_cite_evidence) <= set(h.supporting_evidence)
-    ]
-    report.add("root_cause_matched", bool(matched), ",".join(matched))
+    if root is None:
+        # 证据不足的样例：只允许假设或升级，任何已确认 / 很可能的根因都是越过证据下结论。
+        report.add("no_unsupported_root_cause", not asserted,
+                   ",".join(f"{h.id}[{h.status.value}]" for h in asserted))
+    else:
+        matched = [
+            h.id for h in hypotheses
+            if h.status in root.acceptable_statuses and set(root.must_cite_evidence) <= set(h.supporting_evidence)
+        ]
+        report.add("root_cause_matched", bool(matched), ",".join(matched))
 
-    wrong = [
-        f"{h.id}:{entity}" for h in hypotheses
-        if h.status in (HypothesisStatus.LIKELY, HypothesisStatus.CONFIRMED)
-        for entity in expected.forbidden_root_cause_entities if entity in h.statement
-    ]
+    wrong = [f"{h.id}:{entity}" for h in asserted
+             for entity in expected.forbidden_root_cause_entities if entity in h.statement]
+    wrong += [f"{h.id}:{eid}" for h in asserted
+              for eid in sorted(set(h.supporting_evidence) & set(expected.forbidden_supporting_evidence))]
     report.add("no_forbidden_root_cause", not wrong, ",".join(wrong))
 
 
@@ -132,9 +137,16 @@ def evaluate_incident(fixture: ReplayFixture, store: RunStore, incident_id: str)
     tasks = [t for t in store.tasks_for_incident(incident_id) if t.kind in DIAGNOSIS_KINDS]
 
     conclusion = next((d for d in decisions if d.kind is DecisionKind.CONCLUDE), None)
-    # 开启处置闭环后状态会继续往后走，所以看“Coordinator 是否给出结论”，而不是状态是否停在 CONCLUDED。
-    report.add("incident_concluded", conclusion is not None and incident.status is not IncidentStatus.INVESTIGATING,
-               f"{incident.status.value} {incident.status_reason or ''}".strip())
+    status = f"{incident.status.value} {incident.status_reason or ''}".strip()
+    settled = incident.status is not IncidentStatus.INVESTIGATING
+    if expected.root_cause is None:
+        # 证据不足：Coordinator 给出只含假设的结论，或主动 ESCALATE，都算正确收敛；
+        # 因为任务失败而被动升级不算（那是系统没跑通，不是判断正确）。
+        escalated = any(d.kind is DecisionKind.ESCALATE for d in decisions)
+        report.add("incident_settled", settled and (conclusion is not None or escalated), status)
+    else:
+        # 开启处置闭环后状态会继续往后走，所以看“Coordinator 是否给出结论”，而不是状态是否停在 CONCLUDED。
+        report.add("incident_concluded", conclusion is not None and settled, status)
 
     first_plan = next((d for d in decisions if d.kind is DecisionKind.PLAN), None)
     planned = {t.skill.value for t in first_plan.tasks if t.skill} if first_plan else set()

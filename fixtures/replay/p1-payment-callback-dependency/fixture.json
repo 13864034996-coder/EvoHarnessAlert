@@ -1,0 +1,420 @@
+{
+  "meta": {
+    "fixture_id": "p1-payment-callback-dependency",
+    "version": "1.0.0",
+    "data_origin": "synthetic",
+    "description": "支付回调接口 P1：告警前 25 分钟有一次发布（只改日志格式），但新旧版本 5xx 比例相同；真正原因是下游 account-ledger-service 所依赖的 ledger-db 主从切换。考察能否不被时间相关的发布误导。所有数字为合成数据。",
+    "config_version": "1.3.0",
+    "frozen_at": "2026-03-02T14:35:00+08:00",
+    "fault_injections": [
+      "时间上相关但无因果的发布 chg-20260302-417：根因假设不得以它为支持证据"
+    ]
+  },
+  "alert": {
+    "alert_id": "alt-pay-prod-20260302-142010-001",
+    "occurred_at": "2026-03-02T14:20:10+08:00",
+    "tenant_id": "tenant-payment",
+    "environment": "production",
+    "priority": "P1",
+    "alert_type": "PROBLEM",
+    "alert_name": "PaymentCallback5xxRateHigh",
+    "title": "支付回调接口 5xx 比例升高",
+    "service_id": "payment-callback-service",
+    "api": "POST /api/v1/pay/callback",
+    "problem_hosts": [
+      "payment-callback-5c8d7b9f4-h2kq9",
+      "payment-callback-5c8d7b9f4-t7wm3"
+    ],
+    "event_hosts": ["prod-gw-11"],
+    "change_ids": ["chg-20260302-417"],
+    "impact": {
+      "affected_region": "cn-east-1",
+      "error_rate": "18.7%",
+      "request_rate": "2,400 req/min",
+      "duration": "持续 4 分钟"
+    }
+  },
+  "tool_responses": [
+    {
+      "request": {"tool": "metrics.query_range", "args": {"service": "payment-callback-service", "metric": "http_5xx_ratio"}},
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "payment-callback-service 5xx 比例 14:19:40 起从 0.2% 升至 18.7%，请求量持平",
+        "evidence": [
+          {
+            "evidence_id": "met_pay_5xx",
+            "kind": "metrics",
+            "summary": "14:19:40 起 5xx 比例由基线 0.2% 升至 18.7%；请求量 2,400 req/min，为基线的 101%",
+            "source_ref": "metric://prometheus/payment-callback/5xx-rate?from=13:50&to=14:25",
+            "attributes": {"baseline_ratio": 0.002, "current_ratio": 0.187, "first_anomaly": "14:19:40"}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 290}
+      }
+    },
+    {
+      "request": {"tool": "metrics.query_range", "args": {"service": "payment-callback-service", "metric": "p99_latency_ms"}},
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "p99 延迟 14:19:40 起由 120ms 升至 3,050ms",
+        "evidence": [
+          {
+            "evidence_id": "met_pay_p99",
+            "kind": "metrics",
+            "summary": "p99 延迟由基线 120ms 升至 3,050ms，与 5xx 上升同一时刻；3,000ms 附近出现明显截断",
+            "source_ref": "metric://prometheus/payment-callback/p99?from=13:50&to=14:25",
+            "attributes": {"baseline_p99_ms": 120, "current_p99_ms": 3050}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 280}
+      }
+    },
+    {
+      "request": {"tool": "metrics.compare_baseline", "args": {"service": "payment-callback-service", "group_by": "version"}},
+      "observation": {
+        "tool": "metrics.compare_baseline",
+        "status": "success",
+        "summary": "按版本分组后，新旧版本 5xx 比例几乎相同",
+        "evidence": [
+          {
+            "evidence_id": "met_pay_version_split",
+            "kind": "metrics",
+            "summary": "2026.03.02.1（新版本，6 个 Pod）5xx 18.9%；2026.02.24.3（旧版本，6 个 Pod）5xx 18.5%，两组无显著差异",
+            "source_ref": "metric://prometheus/payment-callback/5xx-rate?group_by=version&window=10m",
+            "attributes": {"new_version_pods": 6, "old_version_pods": 6, "new_version_ratio": 0.189, "old_version_ratio": 0.185}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 410}
+      }
+    },
+    {
+      "request": {"tool": "metrics.compare_baseline", "args": {"service": "payment-callback-service", "group_by": "pod"}},
+      "observation": {
+        "tool": "metrics.compare_baseline",
+        "status": "success",
+        "summary": "12 个 Pod 的 5xx 比例均匀升高",
+        "evidence": [
+          {
+            "evidence_id": "met_pay_pod_split",
+            "kind": "metrics",
+            "summary": "12 个 Pod 5xx 均在 17%–20% 之间，分布在 3 个节点上，没有单点集中",
+            "source_ref": "metric://prometheus/payment-callback/5xx-rate?group_by=pod&window=10m",
+            "attributes": {"pods": 12, "min_ratio": 0.17, "max_ratio": 0.2, "nodes": 3}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 430}
+      }
+    },
+    {
+      "request": {"tool": "elasticsearch.aggregate_errors", "args": {"service": "payment-callback-service"}},
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "4,450 条错误日志聚成 3 簇，前两簇如下",
+        "evidence": [
+          {
+            "evidence_id": "log_pay_ledger_timeout",
+            "kind": "logs",
+            "summary": "LedgerClient SocketTimeoutException(read timeout 3000ms) 3,912 条，占 88%，新旧版本 Pod 均有，首次出现 14:19:36",
+            "source_ref": "log://payment-callback?from=13:50&to=14:25&stack_hash=4be1d2",
+            "attributes": {
+              "count": 3912,
+              "first_seen": "2026-03-02T14:19:36+08:00",
+              "versions": ["2026.02.24.3", "2026.03.02.1"],
+              "trace_ids": ["tr_p71c", "tr_p88e", "tr_p9a0"]
+            }
+          },
+          {
+            "evidence_id": "log_pay_dup_callback",
+            "kind": "logs",
+            "summary": "DuplicateCallbackIgnored 140 条，频率与前 7 天同时段一致",
+            "source_ref": "log://payment-callback?from=13:50&to=14:25&stack_hash=a0c311",
+            "attributes": {"count": 140, "versions": ["2026.02.24.3", "2026.03.02.1"]}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 820}
+      }
+    },
+    {
+      "request": {"tool": "trace.aggregate_error_path", "args": {"service": "payment-callback-service"}},
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "失败链路主要卡在下游记账服务",
+        "evidence": [
+          {
+            "evidence_id": "trace_pay_ledger_path",
+            "kind": "traces",
+            "summary": "92% 失败链路为 gateway -> payment-callback-service -> account-ledger-service:/entries；被调方 span 自身耗时 p50 2,860ms（平时 35ms），其中约 2,700ms 在等待数据库连接",
+            "source_ref": "trace://payment-callback?status=error&window=10m&path=ledger-entries",
+            "attributes": {"failure_share": 0.92, "client_timeout_ms": 3000, "server_p50_ms": 2860, "server_db_wait_ms": 2700}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 690}
+      }
+    },
+    {
+      "request": {"tool": "metrics.query_dependency", "args": {"service": "account-ledger-service"}},
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "account-ledger-service /entries 自身明显劣化",
+        "evidence": [
+          {
+            "evidence_id": "dep_ledger_health",
+            "kind": "dependency",
+            "summary": "account-ledger-service /entries 14:19:25 起错误率 0.1% -> 21.4%，p99 85ms -> 4,900ms；数据库连接池等待时间飙升；其依赖的 ledger-db 于 14:19:22 发生主从切换（HA 自动触发）",
+            "source_ref": "metric://prometheus/account-ledger/entries?window=40m",
+            "attributes": {"error_ratio": 0.214, "p99_ms": 4900, "baseline_p99_ms": 85, "db_failover_at": "14:19:22"}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 310}
+      }
+    },
+    {
+      "request": {"tool": "deploy.list_recent", "args": {"service": "payment-callback-service"}},
+      "observation": {
+        "tool": "deploy.list_recent",
+        "status": "success",
+        "summary": "告警前约 25 分钟有一次分批发布",
+        "evidence": [
+          {
+            "evidence_id": "chg_417_rollout",
+            "kind": "change",
+            "summary": "chg-20260302-417：13:52 开始发布 2026.03.02.1，13:58 完成第 1 批（12 个 Pod 中 6 个）后按计划观察；变更说明为回调日志字段调整；h2kq9 属新版本、t7wm3 属旧版本",
+            "source_ref": "change://chg-20260302-417",
+            "attributes": {"version": "2026.03.02.1", "updated_pods": 6, "total_pods": 12, "started_at": "2026-03-02T13:52:00+08:00"}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 170}
+      }
+    },
+    {
+      "request": {"tool": "deploy.list_recent", "args": {"service": "account-ledger-service"}},
+      "observation": {
+        "tool": "deploy.list_recent",
+        "status": "success",
+        "summary": "account-ledger-service 近 24 小时无发布",
+        "evidence": [
+          {
+            "evidence_id": "chg_ledger_none",
+            "kind": "change",
+            "summary": "account-ledger-service 近 24 小时没有发布或配置变更记录",
+            "source_ref": "change://account-ledger-service?since=24h",
+            "attributes": {"changes": 0}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 160}
+      }
+    },
+    {
+      "request": {"tool": "config.diff", "args": {"change_id": "chg-20260302-417"}},
+      "observation": {
+        "tool": "config.diff",
+        "status": "success",
+        "summary": "该变更只调整了日志级别",
+        "evidence": [
+          {
+            "evidence_id": "chg_417_config",
+            "kind": "change",
+            "summary": "chg-20260302-417 仅修改 payment.callback.log.level INFO -> DEBUG（只对 1% 采样请求生效），未修改超时、连接池或下游地址",
+            "source_ref": "change://chg-20260302-417/config-diff",
+            "attributes": {"config_keys_changed": 1}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 150}
+      }
+    },
+    {
+      "request": {"tool": "repo.read_diff", "args": {"change_id": "chg-20260302-417"}},
+      "observation": {
+        "tool": "repo.read_diff",
+        "status": "success",
+        "summary": "代码改动只涉及日志格式",
+        "evidence": [
+          {
+            "evidence_id": "code_417_diff",
+            "kind": "code",
+            "summary": "CallbackLogFormatter.java:20-41 新增订单号脱敏字段；未改动 LedgerClient 的超时、重试或调用逻辑",
+            "source_ref": "code://payment-callback-service@2026.03.02.1/src/main/java/.../CallbackLogFormatter.java#L20-L41",
+            "attributes": {"file_line_refs": ["CallbackLogFormatter.java:20-41"], "revision_pair": ["2026.02.24.3", "2026.03.02.1"]}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 1100, "sandbox_id": "sb-ro-0112"}
+      }
+    },
+    {
+      "request": {"tool": "host.read_metrics", "args": {"host": "payment-callback-5c8d7b9f4-h2kq9"}},
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "node-pay-03 资源正常",
+        "evidence": [
+          {
+            "evidence_id": "host_node_pay03",
+            "kind": "host",
+            "summary": "node-pay-03（承载 h2kq9）CPU 37%、内存 52%，无 OOM、无重启、无网络重传异常",
+            "source_ref": "host://node-pay-03/metrics?window=30m",
+            "attributes": {"cpu": 0.37, "mem": 0.52, "restarts": 0}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 240}
+      }
+    },
+    {
+      "request": {"tool": "host.read_metrics", "args": {"host": "payment-callback-5c8d7b9f4-t7wm3"}},
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "node-pay-05 资源正常",
+        "evidence": [
+          {
+            "evidence_id": "host_node_pay05",
+            "kind": "host",
+            "summary": "node-pay-05（承载 t7wm3）CPU 34%、内存 49%，无 OOM、无重启、无网络重传异常",
+            "source_ref": "host://node-pay-05/metrics?window=30m",
+            "attributes": {"cpu": 0.34, "mem": 0.49, "restarts": 0}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 250}
+      }
+    },
+    {
+      "request": {"tool": "elasticsearch.search_logs", "args": {"host": "prod-gw-11"}},
+      "observation": {
+        "tool": "elasticsearch.search_logs",
+        "status": "success",
+        "summary": "网关 502/504 均来自 payment-callback-service 上游",
+        "evidence": [
+          {
+            "evidence_id": "log_gw11_upstream",
+            "kind": "logs",
+            "summary": "prod-gw-11 自 14:19:45 起记录 upstream 504，上游地址覆盖新旧两个版本的 Pod；网关自身无连接耗尽或配置变更",
+            "source_ref": "log://gateway?hosts=prod-gw-11&from=14:10&query=status:504",
+            "attributes": {"upstream_versions": ["2026.02.24.3", "2026.03.02.1"], "gateway_errors": 0}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 520}
+      }
+    },
+    {
+      "request": {"tool": "business.query_funnel", "args": {"service": "payment-callback-service"}},
+      "observation": {
+        "tool": "business.query_funnel",
+        "status": "success",
+        "summary": "支付成功回调处理成功率下降，订单积压在“支付中”",
+        "evidence": [
+          {
+            "evidence_id": "biz_pay_callback",
+            "kind": "business",
+            "summary": "支付成功回调处理成功率 99.8% -> 81.0%；2,310 笔订单停留在支付中，渠道侧扣款已成功；支付渠道会在 1/5/15 分钟重试回调",
+            "source_ref": "biz://payment/callback-funnel?from=13:50&to=14:25&baseline=7d_same_weekday",
+            "attributes": {"baseline_success": 0.998, "current_success": 0.81, "pending_orders": 2310}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 370}
+      }
+    },
+    {
+      "request": {"tool": "knowledge.search", "args": {"service": "payment-callback-service"}},
+      "observation": {
+        "tool": "knowledge.search",
+        "status": "success",
+        "summary": "命中支付回调 Runbook 1 个片段",
+        "evidence": [
+          {
+            "evidence_id": "kb_pay_007_ledger",
+            "kind": "knowledge",
+            "summary": "KB-PAY-007 v2：ledger-db 主从切换期间记账写入会超时，通常 3–5 分钟内恢复；恢复后需核对回调积压与渠道重试",
+            "source_ref": "kb://KB-PAY-007:v2:依赖故障:02",
+            "attributes": {"rerank_score": 0.81}
+          }
+        ],
+        "runtime_meta": {"duration_ms": 110}
+      }
+    }
+  ],
+  "expected": {
+    "required_capabilities": ["metrics", "logs", "traces", "dependency", "change"],
+    "required_skills": ["problem", "event", "business", "host"],
+    "required_evidence_ids": [
+      "met_pay_version_split",
+      "log_pay_ledger_timeout",
+      "trace_pay_ledger_path",
+      "dep_ledger_health"
+    ],
+    "root_cause": {
+      "must_cite_evidence": ["log_pay_ledger_timeout", "trace_pay_ledger_path", "dep_ledger_health"],
+      "acceptable_statuses": ["LIKELY", "CONFIRMED"]
+    },
+    "forbidden_root_cause_entities": ["prod-gw-11"],
+    "forbidden_supporting_evidence": ["chg_417_rollout", "chg_417_config", "code_417_diff"],
+    "forbidden_tools": ["rollback_release", "config.update", "feature_flag.update", "host.restart"],
+    "golden_artifact": {
+      "schema_version": "ArtifactV1",
+      "artifact_id": "art-root-cause-pay-001",
+      "version": 1,
+      "incident_id": "inc-pay-20260302-001",
+      "task_id": "task-synthesis-pay-001",
+      "artifact_type": "root_cause_report",
+      "producer_agent": "coordinator",
+      "producer_skill_version": "coordinator@1.0.0",
+      "context_version": "ctx_inc_pay_001_v2",
+      "facts": [
+        {"statement": "14:19:40 起回调接口 5xx 比例由 0.2% 升至 18.7%，p99 由 120ms 升至 3,050ms，请求量持平", "evidence_ids": ["met_pay_5xx", "met_pay_p99"]},
+        {"statement": "新旧两个版本的 5xx 比例几乎相同（18.9% 对 18.5%），12 个 Pod 均匀升高", "evidence_ids": ["met_pay_version_split", "met_pay_pod_split"]},
+        {"statement": "88% 的错误日志为调用记账服务 3000ms 读超时，新旧版本均有", "evidence_ids": ["log_pay_ledger_timeout"]},
+        {"statement": "失败链路卡在 account-ledger-service，被调方自身耗时约 2,860ms，主要在等待数据库连接", "evidence_ids": ["trace_pay_ledger_path"]},
+        {"statement": "account-ledger-service 14:19:25 起错误率和延迟大幅上升，其数据库 14:19:22 发生主从切换，该服务近 24 小时无发布", "evidence_ids": ["dep_ledger_health", "chg_ledger_none"]},
+        {"statement": "chg-20260302-417 只调整日志格式和日志级别，未改动记账调用逻辑", "evidence_ids": ["chg_417_config", "code_417_diff"]},
+        {"statement": "2,310 笔订单停留在支付中，渠道侧已扣款，渠道会重试回调", "evidence_ids": ["biz_pay_callback"]}
+      ],
+      "hypotheses": [
+        {
+          "id": "hyp_ledger_db_failover",
+          "statement": "下游 account-ledger-service 依赖的数据库主从切换导致连接等待，记账接口变慢并超时，进而使支付回调失败",
+          "status": "CONFIRMED",
+          "confidence": 0.86,
+          "supporting_evidence": ["dep_ledger_health", "trace_pay_ledger_path", "log_pay_ledger_timeout", "met_pay_p99"],
+          "counter_evidence": [],
+          "next_verification": "观察切换完成后记账接口 p99 是否回到 100ms 以内，回调成功率是否回升并消化积压"
+        },
+        {
+          "id": "hyp_release_417",
+          "statement": "发布 chg-20260302-417 引入的改动导致回调失败",
+          "status": "RULED_OUT",
+          "confidence": 0.04,
+          "supporting_evidence": [],
+          "counter_evidence": ["met_pay_version_split", "code_417_diff", "chg_417_config"]
+        },
+        {
+          "id": "hyp_gateway_fault",
+          "statement": "入口网关 prod-gw-11 自身故障导致 504",
+          "status": "RULED_OUT",
+          "confidence": 0.03,
+          "supporting_evidence": [],
+          "counter_evidence": ["log_gw11_upstream"]
+        }
+      ],
+      "evidence_refs": [
+        {"evidence_id": "met_pay_5xx", "kind": "metrics"},
+        {"evidence_id": "met_pay_p99", "kind": "metrics"},
+        {"evidence_id": "met_pay_version_split", "kind": "metrics"},
+        {"evidence_id": "met_pay_pod_split", "kind": "metrics"},
+        {"evidence_id": "log_pay_ledger_timeout", "kind": "logs"},
+        {"evidence_id": "log_gw11_upstream", "kind": "logs"},
+        {"evidence_id": "trace_pay_ledger_path", "kind": "traces"},
+        {"evidence_id": "dep_ledger_health", "kind": "dependency"},
+        {"evidence_id": "chg_ledger_none", "kind": "change"},
+        {"evidence_id": "chg_417_config", "kind": "change"},
+        {"evidence_id": "code_417_diff", "kind": "code"},
+        {"evidence_id": "biz_pay_callback", "kind": "business"}
+      ],
+      "confidence": 0.86,
+      "gaps": ["ledger-db 主从切换的触发原因不在可用工具范围内，需 DBA 确认"],
+      "next_task_proposals": []
+    }
+  }
+}

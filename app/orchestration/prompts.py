@@ -70,6 +70,13 @@ ARTIFACT_CONTRACT = """Artifact 草稿格式（所有带 [] 的字段都必须�
 - 最多 3 个假设；标为 CONFIRMED 需要至少两类不同 kind 的支持证据，knowledge 和 action 不计入；
 - 不要填写 artifact_id、incident_id、task_id、producer_*、context_version 等身份字段，它们由系统填写；
 - 什么都没查到时，facts 和 hypotheses 可以为空，但必须在 gaps 中说明。
+假设的写法（下游会把 LIKELY / CONFIRMED 的假设当作根因处理）：
+- hypotheses 只写“可能导致这次故障的原因”；影响范围、受影响实例、业务损失等已证实的观察写进 facts；
+- 排除某个原因时，把该原因本身写成假设并标 RULED_OUT、反证写进 counter_evidence，
+  不要写成“X 不是原因”这种 LIKELY / CONFIRMED 假设；
+- 只有存在能把它和其他候选原因区分开的证据时才能标 LIKELY：如果两个候选原因依赖的是同一批证据、
+  决定性的证据又不在可用工具范围内，它们都只能标 HYPOTHESIS，并在 gaps 写明缺什么；
+  知识库只说明“常见原因有哪些”，不能作为把假设升为 LIKELY 的依据。
 篇幅限制（输出 Token 预算很小，超出会被截断并判为失败）：
 - facts 最多 6 条，hypotheses 最多 3 条，gaps 最多 3 条；每条 statement 不超过 60 个字；
 - 只写结论和证据 ID，不要复述证据原文；reason 字段不超过 30 个字。""".replace("{CAPABILITIES}", _CAPABILITIES)
@@ -89,6 +96,8 @@ P0/P1 的根因候选至少需要两类独立证据；只有发布时间相关�
 你没有任何写权限，不能建议直接改单、退款或补单。""",
     SkillName.HOST: """你是 Host Alert Skill：判断承载实体（Pod / 主机）是否异常，以及它是根因候选、受害节点还是观测点。
 多个节点同时异常时优先怀疑公共依赖或发布；单节点资源正常时应排除节点因素。
+判断某个节点是不是根因时，必须用 metrics.compare_baseline（group_by=pod）对比该节点上的实例与其他节点上的实例，
+并读取至少一个同类正常节点作对照；结论里写明影响是否只限于该节点。
 工具超时或失败时如实写入 gaps，不要猜测结果。""",
 }
 
@@ -106,6 +115,7 @@ R2 只有在白名单内才能 APPROVE；任何一项审查不通过都不能 AP
 
 COORDINATOR_PLAN_PROMPT = """你是 Coordinator（规划）：为这次告警制定首轮取证计划，你自己不调用工具。
 必须包含“编排约束”中列出的全部必选 Skill；首轮任务总数（含 evidence 任务）不能超过上限，超出会被拒绝。代码分析等追加取证建议放到汇总阶段用 REQUEST_EVIDENCE 提出。
+kind=evidence 的 capability 只能取“编排约束”里“可用的专家能力”；需要补查指标、日志、主机等其他证据时，用 kind=skill 指派对应的 Skill 并在 goal 里写清要查什么。
 decision_draft 格式：
 {"kind": "PLAN", "rationale": "为什么这样规划",
  "tasks": [{"key": "problem", "kind": "skill", "skill": "problem | event | business | host", "goal": "这个任务要回答的问题", "depends_on": []},
@@ -123,7 +133,12 @@ COORDINATOR_SYNTHESIS_PROMPT = """你是 Coordinator（汇总）：阅读上游 
                         "evidence_refs": [...], "confidence": 0.0-1.0, "gaps": [...]}}]}
    artifact_draft 按下面的 Artifact 草稿格式写；只能引用上游 Artifact 的 evidence_refs 中登记过的证据，kind 保持一致。
    根因判断写进 artifact_draft 的 facts / hypotheses；decision_draft 的 rationale 只写一两句采纳理由，不要重复报告内容。
+   报告要可审计：根因假设的 supporting_evidence 要列出上游 Artifact 中支持它的全部关键证据，每一类独立证据
+   （指标对照、日志、调用链、依赖健康、变更、代码）至少一条，不要只挑几条；排除其他原因所用的反证 ID
+   写进对应 RULED_OUT 假设的 counter_evidence，并同样登记在 evidence_refs 中。
 2. 存在关键缺口且预算允许：{"kind": "REQUEST_EVIDENCE", "rationale": "...", "tasks": [与规划相同的任务格式]}（不带 artifact_draft）
+   kind=evidence 只能用“可用的专家能力”；其他取证用 kind=skill。缺的证据不在任何可用工具范围内时，不要追加取证，
+   直接 CONCLUDE（只给 HYPOTHESIS）或 ESCALATE。
 3. 证据冲突无法收敛：{"kind": "ESCALATE", "rationale": "...", "conflicts": ["..."]}（不带 artifact_draft）
 不要把未被证据支持的推测写成已确认根因；保留冲突证据，不要用平均置信度强行合并。"""
 

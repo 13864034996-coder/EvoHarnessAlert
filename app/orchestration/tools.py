@@ -154,7 +154,12 @@ PROBLEM_ALERT_SKILL = AgentProfile(
         "host.read_metrics",
         "knowledge.search",
     }),
+    budget=TaskBudget(model_calls=3, tool_calls=12, input_tokens=14000, output_tokens=2200, wall_clock_seconds=180),
 )
+
+# Skill 预算（config_version 1.4.0，见 docs/config-changelog.md）：按“实测最大值 + 一次格式修复”定额。
+# 30 次真实 P0 回放：Problem 单任务最多 9.2K / 1.4K，Event / Business / Host 最多 6.5K-8.7K / 1.0K；
+# 单次调用最大约 3.7K / 0.9K。原值 20K-26K / 3K-3.5K 约为实测的 3 倍，按上限预留时 P1/P2 根本排不下必选 Skill。
 
 EVENT_ALERT_SKILL = AgentProfile(
     name="event-alert-agent",
@@ -163,21 +168,21 @@ EVENT_ALERT_SKILL = AgentProfile(
         "deploy.list_recent", "config.diff", "repo.read_diff", "metrics.compare_baseline",
         "elasticsearch.aggregate_errors", "knowledge.search",
     }),
-    budget=TaskBudget(model_calls=3, tool_calls=10, input_tokens=22000, output_tokens=3000, wall_clock_seconds=180),
+    budget=TaskBudget(model_calls=3, tool_calls=10, input_tokens=12000, output_tokens=1800, wall_clock_seconds=180),
 )
 
 BUSINESS_ALERT_SKILL = AgentProfile(
     name="business-alert-agent",
     skill_version="business-alert-skill@1.0.0",
     allowed_tools=frozenset({"business.query_funnel", "metrics.query_range", "trace.aggregate_error_path", "knowledge.search"}),
-    budget=TaskBudget(model_calls=3, tool_calls=9, input_tokens=20000, output_tokens=3000, wall_clock_seconds=180),
+    budget=TaskBudget(model_calls=3, tool_calls=9, input_tokens=12000, output_tokens=1800, wall_clock_seconds=180),
 )
 
 HOST_ALERT_SKILL = AgentProfile(
     name="host-alert-agent",
-    skill_version="host-alert-skill@1.0.0",
+    skill_version="host-alert-skill@1.1.0",  # 1.1.0：判断节点根因时必须做跨节点实例对照
     allowed_tools=frozenset({"host.read_metrics", "metrics.compare_baseline", "elasticsearch.search_logs", "knowledge.search"}),
-    budget=TaskBudget(model_calls=3, tool_calls=10, input_tokens=20000, output_tokens=3000, wall_clock_seconds=180),
+    budget=TaskBudget(model_calls=3, tool_calls=10, input_tokens=12000, output_tokens=1800, wall_clock_seconds=180),
 )
 
 CODE_ANALYSIS_AGENT = AgentProfile(
@@ -193,7 +198,8 @@ COORDINATOR = AgentProfile(
     skill_version="coordinator@1.0.0",
     allowed_tools=frozenset(),  # 文档 0 章 coordinator_can_execute_tools: false
     role=ROLE_COORDINATOR,
-    budget=TaskBudget(model_calls=1, tool_calls=0, input_tokens=8000, output_tokens=1500, wall_clock_seconds=60),
+    # 规划：实测单次 1.2K / 0.6K；按“一次调用 + 一次修复”取 4K / 1.5K（1.4.0 前为 8K / 1.5K）。
+    budget=TaskBudget(model_calls=1, tool_calls=0, input_tokens=4000, output_tokens=1500, wall_clock_seconds=60),
 )
 
 REMEDIATION_AGENT = AgentProfile(
@@ -236,7 +242,7 @@ VERIFIER = AgentProfile(
 # 按“一次正常调用 + 一次格式修复”定额。真实 DeepSeek 回放 15 次汇总调用：正常调用输入 4.0K-4.4K、
 # 输出 1.0K-1.2K；修复调用要带上一次回复，输入最高 5.3K。两次合计约 9.7K / 2.3K，取 12K / 3K。
 # （1.2.0 的 16K 依据的是“单次决策”的 Token 总和，其中已含一次格式修复，被误读成单次调用。）
-# 规划步骤实测约 1K / 0.6K，仍沿用 COORDINATOR.budget。
+# 规划步骤用 COORDINATOR.budget。
 COORDINATOR_SYNTHESIS_BUDGET = TaskBudget(model_calls=1, tool_calls=0, input_tokens=12000, output_tokens=3000,
                                           wall_clock_seconds=90)
 

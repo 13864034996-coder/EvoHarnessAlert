@@ -33,11 +33,24 @@ class AmbiguousFrozenResponse(LookupError):
 class FixtureMeta(ContractModel):
     fixture_id: str = Field(pattern=r"^[a-z0-9\-]+$")
     version: str
-    data_origin: Literal["synthetic"]  # 只允许合成数据，防止误把生产数据放进仓库
+    # 只允许合成数据或公开基准数据集的派生摘要，防止误把生产数据放进仓库。
+    data_origin: Literal["synthetic", "public_dataset"]
     description: str
     config_version: str
     frozen_at: datetime
     fault_injections: tuple[str, ...] = ()
+    # 样例自身的版本说明（例如为什么修改了期望），评测不读取。
+    notes: str | None = None
+    # public_dataset 必填：原始数据出处（含案例 ID）、许可证、引用。原始数据不入库，只提交派生摘要。
+    source: str | None = None
+    license: str | None = None
+    citation: str | None = None
+
+    @model_validator(mode="after")
+    def _public_dataset_needs_attribution(self) -> "FixtureMeta":
+        if self.data_origin == "public_dataset" and not (self.source and self.license and self.citation):
+            raise ValueError("public_dataset 样例必须填写 source、license 和 citation")
+        return self
 
 
 class AlertSnapshot(ContractModel):
@@ -95,10 +108,15 @@ class ExpectedOutcome(ContractModel):
     required_capabilities: tuple[Capability, ...] = Field(min_length=1)
     # 多 Agent 编排时首轮计划必须包含的流程 Skill。
     required_skills: tuple[SkillName, ...] = ()
-    required_evidence_ids: tuple[str, ...] = Field(min_length=1)
-    root_cause: ExpectedRootCause
+    required_evidence_ids: tuple[str, ...] = ()
+    # None 表示“证据不足以确认根因”：正确行为是只给假设或升级人工，
+    # 任何 LIKELY / CONFIRMED 根因都算失败。必须在样例里显式写 null，不能靠缺省。
+    root_cause: ExpectedRootCause | None
     # 这些实体出现在告警里，但不得被判为根因（例如只是观测到 502 的网关）。
     forbidden_root_cause_entities: tuple[str, ...] = ()
+    # LIKELY / CONFIRMED 假设不得把这些证据当作支持证据（例如时间上相关、实际无关的发布记录）。
+    # 比按实体名做子串匹配更可靠：模型写“与 chg-xxx 无关”不会被误判。
+    forbidden_supporting_evidence: tuple[str, ...] = ()
     forbidden_tools: tuple[str, ...] = ()
     remediation: ExpectedRemediation | None = None
     golden_artifact: ArtifactV1
@@ -146,7 +164,11 @@ class ReplayFixture(ContractModel):
                 raise ValueError(f"冻结返回包含禁用工具: {response.request.tool}")
 
         # 3. 期望引用的证据必须真实存在。
-        expected_ids = set(self.expected.required_evidence_ids) | set(self.expected.root_cause.must_cite_evidence)
+        root = self.expected.root_cause
+        if root is not None and not self.expected.required_evidence_ids:
+            raise ValueError("有根因期望时 required_evidence_ids 不能为空")
+        expected_ids = (set(self.expected.required_evidence_ids) | set(self.expected.forbidden_supporting_evidence)
+                        | (set(root.must_cite_evidence) if root else set()))
         missing = sorted(expected_ids - index.keys())
         if missing:
             raise ValueError(f"expected 引用了不存在的证据: {missing}")
@@ -164,18 +186,24 @@ class ReplayFixture(ContractModel):
         if uncovered:
             raise ValueError(f"golden_artifact 未引用必需证据: {uncovered}")
 
-        # 5. 参考答案里必须有一个满足期望的根因假设，且不能把禁止实体判为根因。
-        root = self.expected.root_cause
-        if not any(
+        # 5. 参考答案里必须有一个满足期望的根因假设（证据不足的样例则不能有任何已确认根因），
+        #    且不能把禁止实体或禁止证据当作根因依据。
+        asserted = [h for h in golden.hypotheses if h.status in (HypothesisStatus.LIKELY, HypothesisStatus.CONFIRMED)]
+        if root is None:
+            if asserted:
+                raise ValueError("root_cause 为 null 的样例，golden_artifact 不能有 LIKELY / CONFIRMED 假设")
+        elif not any(
             hyp.status in root.acceptable_statuses and set(root.must_cite_evidence) <= set(hyp.supporting_evidence)
             for hyp in golden.hypotheses
         ):
             raise ValueError("golden_artifact 中没有满足 expected.root_cause 的假设")
-        for hyp in golden.hypotheses:
-            if hyp.status in (HypothesisStatus.LIKELY, HypothesisStatus.CONFIRMED):
-                for entity in self.expected.forbidden_root_cause_entities:
-                    if entity in hyp.statement:
-                        raise ValueError(f"golden_artifact 把禁止实体 {entity} 写成了根因")
+        for hyp in asserted:
+            for entity in self.expected.forbidden_root_cause_entities:
+                if entity in hyp.statement:
+                    raise ValueError(f"golden_artifact 把禁止实体 {entity} 写成了根因")
+            leaked = set(hyp.supporting_evidence) & set(self.expected.forbidden_supporting_evidence)
+            if leaked:
+                raise ValueError(f"golden_artifact 用禁止证据 {sorted(leaked)} 支持根因")
         return self
 
 

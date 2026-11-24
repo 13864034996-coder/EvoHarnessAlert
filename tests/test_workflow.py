@@ -278,7 +278,8 @@ def test_plan_missing_required_skill_is_rejected_then_repaired(memstore):
 
 
 def test_planning_failure_falls_back_to_required_skills(memstore):
-    env = Env(memstore, {"plan": [publish_decision(PLAN_PROBLEM_ONLY)] * 2})
+    # 规划调用按实测量级给 Token（约 1.2K / 0.6K），否则会先撞上 4K 的规划预算，走不到“修复后仍被拒”
+    env = Env(memstore, {"plan": [publish_decision(PLAN_PROBLEM_ONLY, tokens=(1200, 600))] * 2})
     incident_id = env.run()
     decisions = memstore.decisions_for(incident_id)
     assert decisions[0].producer_agent == FALLBACK_PRODUCER
@@ -301,8 +302,9 @@ def test_coordinator_cannot_call_tools(memstore):
 
 
 def test_coordinator_cannot_publish_plain_artifact(memstore):
-    env = Env(memstore, {"plan": [publish_artifact({"artifact_type": "x", "confidence": 0.1, "gaps": ["g"]}),
-                                  publish_decision(PLAN_ALL)]})
+    env = Env(memstore, {"plan": [publish_artifact({"artifact_type": "x", "confidence": 0.1, "gaps": ["g"]},
+                                                   tokens=(1200, 300)),
+                                  publish_decision(PLAN_ALL, tokens=(1200, 600))]})
     incident_id = env.run()
     rejected = [e for e in env.trace(incident_id, "plan") if e.event is TraceEventType.ARTIFACT_REJECTED]
     assert "只能发布决策" in rejected[0].payload["reason"]

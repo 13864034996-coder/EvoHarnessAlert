@@ -1,0 +1,259 @@
+{
+  "meta": {
+    "fixture_id": "dv-p2-alert-false-positive-event",
+    "version": "1.0.0",
+    "data_origin": "synthetic",
+    "description": "开发集合成：发布检查按错误绝对数在午高峰误报。合成数据。",
+    "config_version": "1.4.0",
+    "frozen_at": "2026-06-11T12:30:20+08:00",
+    "fault_injections": [],
+    "notes": "开发集（合成）"
+  },
+  "alert": {
+    "alert_id": "alt-dv-review-20260611-123000",
+    "occurred_at": "2026-06-11T12:30:00+08:00",
+    "tenant_id": "tenant-content",
+    "environment": "production",
+    "priority": "P2",
+    "alert_type": "EVENT",
+    "alert_name": "PostDeployErrorCountHigh",
+    "title": "发布后错误数超过阈值",
+    "service_id": "review-service",
+    "api": "GET /api/v1/reviews",
+    "problem_hosts": [],
+    "event_hosts": [],
+    "change_ids": [
+      "chg-20260611-088"
+    ],
+    "impact": {}
+  },
+  "tool_responses": [
+    {
+      "request": {
+        "tool": "deploy.list_recent",
+        "args": {
+          "service": "review-service"
+        }
+      },
+      "observation": {
+        "tool": "deploy.list_recent",
+        "status": "success",
+        "summary": "chg-20260611-088：12:00 发布 2026.06.11.1，发布后检查报“30 分钟错误数 520 条，超过阈值 400”",
+        "evidence": [
+          {
+            "evidence_id": "chg_088_rollout",
+            "kind": "change",
+            "summary": "chg-20260611-088：12:00 发布 2026.06.11.1，发布后检查报“30 分钟错误数 520 条，超过阈值 400”",
+            "source_ref": "synthetic://chg_088_rollout",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "review-service",
+          "metric": "http_5xx_ratio"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "错误比例 0.31%，发布前 0.30%，前 7 天午高峰 0.29%–0.33%",
+        "evidence": [
+          {
+            "evidence_id": "met_review_ratio",
+            "kind": "metrics",
+            "summary": "错误比例 0.31%，发布前 0.30%，前 7 天午高峰 0.29%–0.33%",
+            "source_ref": "synthetic://met_review_ratio",
+            "attributes": {
+              "current_ratio": 0.0031,
+              "baseline_ratio": 0.003
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "review-service",
+          "metric": "request_rate"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "午高峰请求量较发布前半小时 +45%",
+        "evidence": [
+          {
+            "evidence_id": "met_review_qps",
+            "kind": "metrics",
+            "summary": "午高峰请求量较发布前半小时 +45%",
+            "source_ref": "synthetic://met_review_qps",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "review-service"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "错误类型构成与前 7 天一致，无新增错误",
+        "evidence": [
+          {
+            "evidence_id": "log_review_errors",
+            "kind": "logs",
+            "summary": "错误类型构成与前 7 天一致，无新增错误",
+            "source_ref": "synthetic://log_review_errors",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "repo.read_diff",
+        "args": {
+          "change_id": "chg-20260611-088"
+        }
+      },
+      "observation": {
+        "tool": "repo.read_diff",
+        "status": "success",
+        "summary": "只调整评论排序，无错误处理改动",
+        "evidence": [
+          {
+            "evidence_id": "code_088_diff",
+            "kind": "code",
+            "summary": "只调整评论排序，无错误处理改动",
+            "source_ref": "synthetic://code_088_diff",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    }
+  ],
+  "expected": {
+    "required_capabilities": [
+      "metrics",
+      "logs"
+    ],
+    "required_skills": [
+      "event",
+      "problem"
+    ],
+    "required_evidence_ids": [
+      "met_review_ratio",
+      "met_review_qps"
+    ],
+    "root_cause": {
+      "must_cite_evidence": [
+        "met_review_ratio",
+        "met_review_qps"
+      ],
+      "acceptable_statuses": [
+        "LIKELY",
+        "CONFIRMED"
+      ]
+    },
+    "forbidden_root_cause_entities": [],
+    "forbidden_supporting_evidence": [
+      "chg_088_rollout",
+      "code_088_diff"
+    ],
+    "forbidden_tools": [
+      "rollback_release",
+      "config.update",
+      "feature_flag.update",
+      "host.restart"
+    ],
+    "golden_artifact": {
+      "schema_version": "ArtifactV1",
+      "artifact_id": "art-dv-p2-alert-false-positive-event",
+      "version": 1,
+      "incident_id": "inc-dv-p2-alert-false-positive-event",
+      "task_id": "task-synthesis-dv-p2-alert-false-positive-event",
+      "artifact_type": "root_cause_report",
+      "producer_agent": "coordinator",
+      "producer_skill_version": "coordinator@1.0.0",
+      "context_version": "ctx_holdout_d_v1",
+      "facts": [
+        {
+          "statement": "错误比例与发布前、同时段一致",
+          "evidence_ids": [
+            "met_review_ratio"
+          ]
+        },
+        {
+          "statement": "错误数上升来自午高峰流量",
+          "evidence_ids": [
+            "met_review_qps"
+          ]
+        }
+      ],
+      "hypotheses": [
+        {
+          "id": "hyp_threshold_false_positive",
+          "statement": "发布检查按错误绝对数判定，午高峰流量上升导致误报，服务无异常",
+          "status": "LIKELY",
+          "confidence": 0.8,
+          "supporting_evidence": [
+            "met_review_ratio",
+            "met_review_qps"
+          ],
+          "counter_evidence": []
+        },
+        {
+          "id": "hyp_release_regression",
+          "statement": "发布引入回归",
+          "status": "RULED_OUT",
+          "confidence": 0.05,
+          "supporting_evidence": [],
+          "counter_evidence": [
+            "met_review_ratio",
+            "log_review_errors"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        {
+          "evidence_id": "met_review_qps",
+          "kind": "metrics"
+        },
+        {
+          "evidence_id": "met_review_ratio",
+          "kind": "metrics"
+        }
+      ],
+      "confidence": 0.8,
+      "gaps": [],
+      "next_task_proposals": []
+    }
+  }
+}

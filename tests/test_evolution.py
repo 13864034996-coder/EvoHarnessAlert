@@ -102,7 +102,7 @@ def test_run_gate_uses_only_fixtures_routed_to_the_skill_and_flags_not_applicabl
     result = run_gate("dev", [FIXTURE], HOST, "base", "cand", 2, None, runner=runner)
     assert result.passed and calls == {"base": 2, "cand": 2}
     from app.contracts.replay import iter_fixtures, FIXTURE_ROOT
-    problem_only = [f for f in iter_fixtures(FIXTURE_ROOT) if f.meta.fixture_id.startswith("pub-")]
+    problem_only = [f for f in iter_fixtures(FIXTURE_ROOT) if f.meta.fixture_id.startswith("pub-rcaeval-re3ob")]
     na = run_gate("holdout", problem_only, HOST, "base", "cand", 2, None, runner=runner)
     assert na.passed and not na.applicable and "不适用" in na.detail
 

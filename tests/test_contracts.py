@@ -213,10 +213,11 @@ def test_task_invariants():
 def test_all_fixtures_load():
     fixtures = iter_fixtures()
     synthetic = [f.meta.fixture_id for f in fixtures if f.meta.data_origin == "synthetic"]
-    assert synthetic == ["p0-groupbuy-order-create", "p1-payment-callback-dependency",
+    assert synthetic == ["dv-p1-canary-config-event", "dv-p2-alert-false-positive-event",
+                         "dv-p2-cache-config-region-event", "p0-groupbuy-order-create", "p1-payment-callback-dependency",
                          "p2-coupon-redeem-insufficient", "p2-search-node-disk-pressure"]
     public = [f for f in fixtures if f.meta.data_origin == "public_dataset"]
-    assert len(public) == 4
+    assert len(public) == 14
     for f in public:
         assert f.meta.source and f.meta.license and f.meta.citation
         # 只提交派生摘要：样例目录里不能有原始遥测文件

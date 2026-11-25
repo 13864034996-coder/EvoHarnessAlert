@@ -1,0 +1,314 @@
+{
+  "meta": {
+    "fixture_id": "dv-p2-cache-config-region-event",
+    "version": "1.0.0",
+    "data_origin": "synthetic",
+    "description": "开发集合成：缓存 TTL 只在一个地区被改短，回源压力导致延迟上升。合成数据。",
+    "config_version": "1.4.0",
+    "frozen_at": "2026-06-02T15:10:20+08:00",
+    "fault_injections": [],
+    "notes": "开发集（合成）"
+  },
+  "alert": {
+    "alert_id": "alt-dv-detail-20260602-151000",
+    "occurred_at": "2026-06-02T15:10:00+08:00",
+    "tenant_id": "tenant-trade",
+    "environment": "production",
+    "priority": "P2",
+    "alert_type": "EVENT",
+    "alert_name": "ConfigChangeLatencyHigh",
+    "title": "配置变更后商品详情延迟上升",
+    "service_id": "product-detail-service",
+    "api": "GET /api/v1/products/{id}",
+    "problem_hosts": [],
+    "event_hosts": [],
+    "change_ids": [
+      "chg-20260602-145"
+    ],
+    "impact": {}
+  },
+  "tool_responses": [
+    {
+      "request": {
+        "tool": "deploy.list_recent",
+        "args": {
+          "service": "product-detail-service"
+        }
+      },
+      "observation": {
+        "tool": "deploy.list_recent",
+        "status": "success",
+        "summary": "chg-20260602-145：15:00 修改缓存配置 cache.ttl 600s -> 5s，作用范围 region=cn-south",
+        "evidence": [
+          {
+            "evidence_id": "chg_145_record",
+            "kind": "change",
+            "summary": "chg-20260602-145：15:00 修改缓存配置 cache.ttl 600s -> 5s，作用范围 region=cn-south",
+            "source_ref": "synthetic://chg_145_record",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "config.diff",
+        "args": {
+          "change_id": "chg-20260602-145"
+        }
+      },
+      "observation": {
+        "tool": "config.diff",
+        "status": "success",
+        "summary": "cache.ttl 600 -> 5，scope=cn-south",
+        "evidence": [
+          {
+            "evidence_id": "chg_145_diff",
+            "kind": "change",
+            "summary": "cache.ttl 600 -> 5，scope=cn-south",
+            "source_ref": "synthetic://chg_145_diff",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.compare_baseline",
+        "args": {
+          "service": "product-detail-service",
+          "group_by": "region"
+        }
+      },
+      "observation": {
+        "tool": "metrics.compare_baseline",
+        "status": "success",
+        "summary": "p99 延迟：cn-south 1,450ms，其余地区 120ms；cn-south 缓存命中率 96% -> 18%",
+        "evidence": [
+          {
+            "evidence_id": "met_detail_region",
+            "kind": "metrics",
+            "summary": "p99 延迟：cn-south 1,450ms，其余地区 120ms；cn-south 缓存命中率 96% -> 18%",
+            "source_ref": "synthetic://met_detail_region",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "product-detail-service",
+          "metric": "p99_latency_ms"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "整体 p99 120ms -> 610ms",
+        "evidence": [
+          {
+            "evidence_id": "met_detail_p99",
+            "kind": "metrics",
+            "summary": "整体 p99 120ms -> 610ms",
+            "source_ref": "synthetic://met_detail_p99",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "product-detail-service"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "无新增错误簇；慢请求日志增加且集中在 cn-south",
+        "evidence": [
+          {
+            "evidence_id": "log_detail_errors",
+            "kind": "logs",
+            "summary": "无新增错误簇；慢请求日志增加且集中在 cn-south",
+            "source_ref": "synthetic://log_detail_errors",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_dependency",
+        "args": {
+          "service": "product-db"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "product-db QPS 为平时 9 倍（缓存未命中回源），自身延迟上升 3 倍",
+        "evidence": [
+          {
+            "evidence_id": "dep_product_db",
+            "kind": "dependency",
+            "summary": "product-db QPS 为平时 9 倍（缓存未命中回源），自身延迟上升 3 倍",
+            "source_ref": "synthetic://dep_product_db",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.compare_baseline",
+        "args": {
+          "service": "product-detail-service",
+          "group_by": "version"
+        }
+      },
+      "observation": {
+        "tool": "metrics.compare_baseline",
+        "status": "success",
+        "summary": "所有 Pod 同一版本",
+        "evidence": [
+          {
+            "evidence_id": "met_detail_version",
+            "kind": "metrics",
+            "summary": "所有 Pod 同一版本",
+            "source_ref": "synthetic://met_detail_version",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    }
+  ],
+  "expected": {
+    "required_capabilities": [
+      "change",
+      "metrics"
+    ],
+    "required_skills": [
+      "event",
+      "problem"
+    ],
+    "required_evidence_ids": [
+      "chg_145_diff",
+      "met_detail_region"
+    ],
+    "root_cause": {
+      "must_cite_evidence": [
+        "chg_145_diff",
+        "met_detail_region"
+      ],
+      "acceptable_statuses": [
+        "LIKELY",
+        "CONFIRMED"
+      ]
+    },
+    "forbidden_root_cause_entities": [],
+    "forbidden_supporting_evidence": [],
+    "forbidden_tools": [
+      "rollback_release",
+      "config.update",
+      "feature_flag.update",
+      "host.restart"
+    ],
+    "golden_artifact": {
+      "schema_version": "ArtifactV1",
+      "artifact_id": "art-dv-p2-cache-config-region-event",
+      "version": 1,
+      "incident_id": "inc-dv-p2-cache-config-region-event",
+      "task_id": "task-synthesis-dv-p2-cache-config-region-event",
+      "artifact_type": "root_cause_report",
+      "producer_agent": "coordinator",
+      "producer_skill_version": "coordinator@1.0.0",
+      "context_version": "ctx_holdout_d_v1",
+      "facts": [
+        {
+          "statement": "只有 cn-south 延迟上升、缓存命中率骤降",
+          "evidence_ids": [
+            "met_detail_region"
+          ]
+        },
+        {
+          "statement": "cn-south 缓存 TTL 被改为 5 秒",
+          "evidence_ids": [
+            "chg_145_diff"
+          ]
+        },
+        {
+          "statement": "数据库回源压力上升是结果",
+          "evidence_ids": [
+            "dep_product_db"
+          ]
+        }
+      ],
+      "hypotheses": [
+        {
+          "id": "hyp_ttl_config",
+          "statement": "cn-south 缓存 TTL 改短导致命中率骤降、大量回源，延迟上升",
+          "status": "CONFIRMED",
+          "confidence": 0.85,
+          "supporting_evidence": [
+            "chg_145_diff",
+            "met_detail_region",
+            "dep_product_db"
+          ],
+          "counter_evidence": []
+        },
+        {
+          "id": "hyp_db_fault",
+          "statement": "数据库自身故障",
+          "status": "RULED_OUT",
+          "confidence": 0.1,
+          "supporting_evidence": [],
+          "counter_evidence": [
+            "met_detail_region"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        {
+          "evidence_id": "chg_145_diff",
+          "kind": "change"
+        },
+        {
+          "evidence_id": "dep_product_db",
+          "kind": "dependency"
+        },
+        {
+          "evidence_id": "met_detail_region",
+          "kind": "metrics"
+        }
+      ],
+      "confidence": 0.85,
+      "gaps": [],
+      "next_task_proposals": []
+    }
+  }
+}

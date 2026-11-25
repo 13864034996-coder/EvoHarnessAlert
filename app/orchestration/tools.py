@@ -163,7 +163,7 @@ PROBLEM_ALERT_SKILL = AgentProfile(
 
 EVENT_ALERT_SKILL = AgentProfile(
     name="event-alert-agent",
-    skill_version="event-alert-skill@1.2.0",  # 1.2.0：可查询指标时间序列（判断计数类告警是否误报）
+    skill_version="event-alert-skill@1.3.0",  # 1.3.0：变更作用范围到对照维度的映射
     allowed_tools=frozenset({
         "deploy.list_recent", "config.diff", "repo.read_diff", "metrics.compare_baseline",
         "metrics.query_range", "elasticsearch.aggregate_errors", "knowledge.search",

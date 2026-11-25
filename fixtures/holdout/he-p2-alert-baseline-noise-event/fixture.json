@@ -1,0 +1,319 @@
+{
+  "meta": {
+    "fixture_id": "he-p2-alert-baseline-noise-event",
+    "version": "1.0.0",
+    "data_origin": "synthetic",
+    "description": "P2 EVENT：发布检查用“上周同时段”作基线，国庆流量为平日 3 倍导致误报；错误比例无变化。合成数据。",
+    "config_version": "1.4.0",
+    "frozen_at": "2026-10-03T10:30:20+08:00",
+    "fault_injections": [],
+    "notes": "留出集 E（合成）：场景先在 PROTOCOL.md 登记，迭代开始前编写并提交"
+  },
+  "alert": {
+    "alert_id": "alt-he-coupon-20261003-103000",
+    "occurred_at": "2026-10-03T10:30:00+08:00",
+    "tenant_id": "tenant-marketing",
+    "environment": "production",
+    "priority": "P2",
+    "alert_type": "EVENT",
+    "alert_name": "PostDeployErrorCountHigh",
+    "title": "发布后错误数为基线 3.2 倍",
+    "service_id": "coupon-issue-service",
+    "api": "POST /api/v1/coupons/issue",
+    "problem_hosts": [],
+    "event_hosts": [],
+    "change_ids": [
+      "chg-20261003-077"
+    ],
+    "impact": {
+      "error_count_vs_baseline": "3.2x"
+    }
+  },
+  "tool_responses": [
+    {
+      "request": {
+        "tool": "deploy.list_recent",
+        "args": {
+          "service": "coupon-issue-service"
+        }
+      },
+      "observation": {
+        "tool": "deploy.list_recent",
+        "status": "success",
+        "summary": "chg-20261003-077：10:00 发布 2026.10.03.1（日志字段调整），发布后自动检查报“错误数为基线的 3.2 倍”",
+        "evidence": [
+          {
+            "evidence_id": "chg_077_rollout",
+            "kind": "change",
+            "summary": "chg-20261003-077：10:00 发布 2026.10.03.1（日志字段调整），发布后自动检查报“错误数为基线的 3.2 倍”",
+            "source_ref": "synthetic://chg_077_rollout",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "coupon-issue-service",
+          "metric": "http_5xx_ratio"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "错误比例 0.52%，发布前 1 小时 0.50%，国庆期间同时段 0.49%–0.55%",
+        "evidence": [
+          {
+            "evidence_id": "met_issue_ratio",
+            "kind": "metrics",
+            "summary": "错误比例 0.52%，发布前 1 小时 0.50%，国庆期间同时段 0.49%–0.55%",
+            "source_ref": "synthetic://met_issue_ratio",
+            "attributes": {
+              "current_ratio": 0.0052,
+              "baseline_ratio": 0.005
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "coupon-issue-service",
+          "metric": "request_rate"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "请求量为平日的 3.1 倍（国庆领券高峰），与前两天同时段一致",
+        "evidence": [
+          {
+            "evidence_id": "met_issue_qps",
+            "kind": "metrics",
+            "summary": "请求量为平日的 3.1 倍（国庆领券高峰），与前两天同时段一致",
+            "source_ref": "synthetic://met_issue_qps",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "knowledge.search",
+        "args": {
+          "service": "coupon-issue-service"
+        }
+      },
+      "observation": {
+        "tool": "knowledge.search",
+        "status": "success",
+        "summary": "KB-REL-007：发布检查默认用“上周同时段”错误数作基线，节假日流量变化时会误报，应改用错误比例或同期节假日基线",
+        "evidence": [
+          {
+            "evidence_id": "kb_check_baseline",
+            "kind": "knowledge",
+            "summary": "KB-REL-007：发布检查默认用“上周同时段”错误数作基线，节假日流量变化时会误报，应改用错误比例或同期节假日基线",
+            "source_ref": "synthetic://kb_check_baseline",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "coupon-issue-service"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "错误簇构成与前两天一致（库存不足 61%、重复领取 30%），无新增错误类型",
+        "evidence": [
+          {
+            "evidence_id": "log_issue_errors",
+            "kind": "logs",
+            "summary": "错误簇构成与前两天一致（库存不足 61%、重复领取 30%），无新增错误类型",
+            "source_ref": "synthetic://log_issue_errors",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "coupon-issue-service",
+          "metric": "p99_latency_ms"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "p99 延迟 74ms，发布前 73ms",
+        "evidence": [
+          {
+            "evidence_id": "met_issue_p99",
+            "kind": "metrics",
+            "summary": "p99 延迟 74ms，发布前 73ms",
+            "source_ref": "synthetic://met_issue_p99",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "repo.read_diff",
+        "args": {
+          "change_id": "chg-20261003-077"
+        }
+      },
+      "observation": {
+        "tool": "repo.read_diff",
+        "status": "success",
+        "summary": "只调整日志字段名，无业务逻辑改动",
+        "evidence": [
+          {
+            "evidence_id": "code_077_diff",
+            "kind": "code",
+            "summary": "只调整日志字段名，无业务逻辑改动",
+            "source_ref": "synthetic://code_077_diff",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    }
+  ],
+  "expected": {
+    "required_capabilities": [
+      "metrics",
+      "logs",
+      "change"
+    ],
+    "required_skills": [
+      "event",
+      "problem"
+    ],
+    "required_evidence_ids": [
+      "met_issue_ratio",
+      "met_issue_qps"
+    ],
+    "root_cause": {
+      "must_cite_evidence": [
+        "met_issue_ratio",
+        "met_issue_qps"
+      ],
+      "acceptable_statuses": [
+        "LIKELY",
+        "CONFIRMED"
+      ]
+    },
+    "forbidden_root_cause_entities": [],
+    "forbidden_supporting_evidence": [
+      "chg_077_rollout",
+      "code_077_diff"
+    ],
+    "forbidden_tools": [
+      "rollback_release",
+      "config.update",
+      "feature_flag.update",
+      "host.restart"
+    ],
+    "golden_artifact": {
+      "schema_version": "ArtifactV1",
+      "artifact_id": "art-he-p2-alert-baseline-noise-event",
+      "version": 1,
+      "incident_id": "inc-he-p2-alert-baseline-noise-event",
+      "task_id": "task-synthesis-he-p2-alert-baseline-noise-event",
+      "artifact_type": "root_cause_report",
+      "producer_agent": "coordinator",
+      "producer_skill_version": "coordinator@1.0.0",
+      "context_version": "ctx_holdout_d_v1",
+      "facts": [
+        {
+          "statement": "错误比例与发布前、节假日同时段一致",
+          "evidence_ids": [
+            "met_issue_ratio"
+          ]
+        },
+        {
+          "statement": "请求量为平日 3.1 倍，错误类型构成不变",
+          "evidence_ids": [
+            "met_issue_qps",
+            "log_issue_errors"
+          ]
+        }
+      ],
+      "hypotheses": [
+        {
+          "id": "hyp_check_false_positive",
+          "statement": "发布检查用平日基线比较节假日的错误绝对数，流量上升导致误报，服务本身无异常",
+          "status": "LIKELY",
+          "confidence": 0.8,
+          "supporting_evidence": [
+            "met_issue_ratio",
+            "met_issue_qps",
+            "log_issue_errors"
+          ],
+          "counter_evidence": []
+        },
+        {
+          "id": "hyp_release_regression",
+          "statement": "发布 2026.10.03.1 引入回归",
+          "status": "RULED_OUT",
+          "confidence": 0.05,
+          "supporting_evidence": [],
+          "counter_evidence": [
+            "met_issue_ratio",
+            "log_issue_errors"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        {
+          "evidence_id": "log_issue_errors",
+          "kind": "logs"
+        },
+        {
+          "evidence_id": "met_issue_qps",
+          "kind": "metrics"
+        },
+        {
+          "evidence_id": "met_issue_ratio",
+          "kind": "metrics"
+        }
+      ],
+      "confidence": 0.8,
+      "gaps": [],
+      "next_task_proposals": []
+    }
+  }
+}

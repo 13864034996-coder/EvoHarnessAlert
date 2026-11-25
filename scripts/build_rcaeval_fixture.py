@@ -269,11 +269,20 @@ def _host_fixture(case, truth, fault, t0, alert_svc, alert_kind, alert_ratio, pr
     add("metrics.compare_baseline", {"group_by": "pod"}, "全部容器 CPU / 内存相对注入前的变化（前 5）",
         [ev("cmp_containers", "metrics", f"容器资源相对注入前上升最多的 5 项：{body}；其余容器变化更小",
             f"{ref}/metrics?compare=containers")])
+    # 设计修正（PROTOCOL 2026-11-25）：服务自身延迟用 metrics.query_range 提供，所有服务都有，不暗示根因
+    for col in pre_m.columns:
+        if col.endswith("_latency-90"):
+            svc = col[: -len("_latency-90")]
+            p, q = float(pre_m[col].mean()), float(post_m[col].mean())
+            add("metrics.query_range", {"service": svc, "metric": "p99_latency_ms"}, f"{svc} 延迟",
+                [ev(f"met_{svc}_latency", "metrics",
+                    f"{svc} 延迟（数据集为 p90 指标）{_fmt(p)} -> {_fmt(q)}（{_ratio(p, q)}，数据集原始数值）",
+                    f"{ref}/metrics?latency={svc}", p90_pre=round(p, 6), p90_post=round(q, 6))])
     index = {e["evidence_id"]: e for r in responses for e in r["observation"].get("evidence", [])}
-    dep = index[f"dep_{truth}"]["attributes"]
-    dep_changed = dep["p90_post"] >= 1.2 * dep["p90_pre"] or dep["errors_post"] > 0
-    must_cite = [f"host_{truth}"] + ([f"dep_{truth}"] if dep_changed else [])
-    caps = ["host"] + (["dependency"] if dep_changed else [])
+    lat = index[f"met_{truth}_latency"]["attributes"]
+    lat_changed = lat["p90_post"] >= 1.2 * lat["p90_pre"]
+    must_cite = [f"host_{truth}"] + ([f"met_{truth}_latency"] if lat_changed else [])
+    caps = ["host"] + (["metrics"] if lat_changed else [])
     cited = [*must_cite, "cmp_containers"]
     fixture_id = "pub-rcaeval-" + case.replace("_", "-")
     golden = {
@@ -285,7 +294,7 @@ def _host_fixture(case, truth, fault, t0, alert_svc, alert_kind, alert_ratio, pr
         "hypotheses": [{
             "id": f"hyp_{truth}_resource_fault",
             "statement": f"{truth} 容器自身{label}资源异常是本次告警的根因（RCAEval 标注：根因服务 {truth}，资源故障 {fault}）",
-            "status": "CONFIRMED" if dep_changed else "LIKELY", "confidence": 0.8,
+            "status": "CONFIRMED" if lat_changed else "LIKELY", "confidence": 0.8,
             "supporting_evidence": must_cite, "counter_evidence": [],
             "next_verification": f"排查 {truth} 容器内占用{label}的进程，处置后观察资源与延迟是否回落"}],
         "evidence_refs": [{"evidence_id": e, "kind": index[e]["kind"]} for e in cited],
@@ -295,10 +304,10 @@ def _host_fixture(case, truth, fault, t0, alert_svc, alert_kind, alert_ratio, pr
     }
     return {
         "meta": {
-            "fixture_id": fixture_id, "version": "1.0.0", "data_origin": "public_dataset",
+            "fixture_id": fixture_id, "version": "1.1.0", "data_origin": "public_dataset",
             "description": (f"由 RCAEval 公开数据集案例 {case} 派生：Online Boutique，{truth} 被注入资源故障 {fault}。"
                             f"告警由数据推导（{alert_svc} 容器{label}相对上升 {alert_ratio:.1f} 倍，为全部容器最大），"
-                            f"证据为原始遥测的统计摘要。留出集 C。"),
+                            f"证据为原始遥测的统计摘要。"),
             "config_version": "1.4.0",
             "frozen_at": datetime.fromtimestamp(t0 + WINDOW, tz=timezone.utc).isoformat(),
             "fault_injections": [f"RCAEval 注入：{truth} 资源故障 {fault}", "deploy.list_recent 不可用（数据集无变更记录）"],

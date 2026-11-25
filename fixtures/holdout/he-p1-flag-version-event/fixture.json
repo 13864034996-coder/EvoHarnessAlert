@@ -1,0 +1,384 @@
+{
+  "meta": {
+    "fixture_id": "he-p1-flag-version-event",
+    "version": "1.0.0",
+    "data_origin": "synthetic",
+    "description": "P1 EVENT：功能开关只对新客户端版本生效，打开后调用了支付侧尚未上线的拆单接口。合成数据。",
+    "config_version": "1.4.0",
+    "frozen_at": "2026-09-15T16:05:20+08:00",
+    "fault_injections": [],
+    "notes": "留出集 E（合成）：场景先在 PROTOCOL.md 登记，迭代开始前编写并提交"
+  },
+  "alert": {
+    "alert_id": "alt-he-checkout-20260915-160500",
+    "occurred_at": "2026-09-15T16:05:00+08:00",
+    "tenant_id": "tenant-trade",
+    "environment": "production",
+    "priority": "P1",
+    "alert_type": "EVENT",
+    "alert_name": "FeatureFlagChangeErrorSpike",
+    "title": "功能开关变更后结算失败上升",
+    "service_id": "checkout-api",
+    "api": "POST /api/v1/checkout",
+    "problem_hosts": [],
+    "event_hosts": [],
+    "change_ids": [
+      "chg-20260915-512"
+    ],
+    "impact": {
+      "failure_rate": "6.2%"
+    }
+  },
+  "tool_responses": [
+    {
+      "request": {
+        "tool": "deploy.list_recent",
+        "args": {
+          "service": "checkout-api"
+        }
+      },
+      "observation": {
+        "tool": "deploy.list_recent",
+        "status": "success",
+        "summary": "chg-20260915-512：16:00 配置中心打开开关 checkout.split_payment，条件为客户端版本 ≥ 2026.09.03；该版本 5 天前已发布，此前运行正常",
+        "evidence": [
+          {
+            "evidence_id": "chg_512_record",
+            "kind": "change",
+            "summary": "chg-20260915-512：16:00 配置中心打开开关 checkout.split_payment，条件为客户端版本 ≥ 2026.09.03；该版本 5 天前已发布，此前运行正常",
+            "source_ref": "synthetic://chg_512_record",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "config.diff",
+        "args": {
+          "change_id": "chg-20260915-512"
+        }
+      },
+      "observation": {
+        "tool": "config.diff",
+        "status": "success",
+        "summary": "checkout.split_payment false -> true，生效条件 app_version >= 2026.09.03；拆单支付会调用新的 /payment/split 接口",
+        "evidence": [
+          {
+            "evidence_id": "chg_512_diff",
+            "kind": "change",
+            "summary": "checkout.split_payment false -> true，生效条件 app_version >= 2026.09.03；拆单支付会调用新的 /payment/split 接口",
+            "source_ref": "synthetic://chg_512_diff",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "repo.read_diff",
+        "args": {
+          "change_id": "chg-20260915-512"
+        }
+      },
+      "observation": {
+        "tool": "repo.read_diff",
+        "status": "success",
+        "summary": "chg-20260915-512 不包含代码改动",
+        "evidence": [
+          {
+            "evidence_id": "code_512_none",
+            "kind": "code",
+            "summary": "chg-20260915-512 不包含代码改动",
+            "source_ref": "synthetic://code_512_none",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.compare_baseline",
+        "args": {
+          "service": "checkout-api",
+          "group_by": "version"
+        }
+      },
+      "observation": {
+        "tool": "metrics.compare_baseline",
+        "status": "success",
+        "summary": "结算失败率按客户端版本：≥2026.09.03 为 18.6%，旧版本 0.4%；新版本 16:00 前为 0.5%",
+        "evidence": [
+          {
+            "evidence_id": "met_split_version",
+            "kind": "metrics",
+            "summary": "结算失败率按客户端版本：≥2026.09.03 为 18.6%，旧版本 0.4%；新版本 16:00 前为 0.5%",
+            "source_ref": "synthetic://met_split_version",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.compare_baseline",
+        "args": {
+          "service": "checkout-api",
+          "group_by": "region"
+        }
+      },
+      "observation": {
+        "tool": "metrics.compare_baseline",
+        "status": "success",
+        "summary": "各地区结算失败率均有上升（6%–9%），无单一地区集中",
+        "evidence": [
+          {
+            "evidence_id": "met_split_region",
+            "kind": "metrics",
+            "summary": "各地区结算失败率均有上升（6%–9%），无单一地区集中",
+            "source_ref": "synthetic://met_split_region",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "checkout-api"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "SplitPaymentNotSupportedException 2,410 条，16:00:20 首次出现，全部来自 ≥2026.09.03 客户端请求",
+        "evidence": [
+          {
+            "evidence_id": "log_split_payment",
+            "kind": "logs",
+            "summary": "SplitPaymentNotSupportedException 2,410 条，16:00:20 首次出现，全部来自 ≥2026.09.03 客户端请求",
+            "source_ref": "synthetic://log_split_payment",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "checkout-api",
+          "metric": "http_5xx_ratio"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "5xx 比例 0.3% -> 6.2%（16:00 起）",
+        "evidence": [
+          {
+            "evidence_id": "met_checkout_5xx",
+            "kind": "metrics",
+            "summary": "5xx 比例 0.3% -> 6.2%（16:00 起）",
+            "source_ref": "synthetic://met_checkout_5xx",
+            "attributes": {
+              "current_ratio": 0.062,
+              "baseline_ratio": 0.003
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "checkout-api"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "失败链路调用 payment-service /payment/split 返回 501（接口未在支付侧上线）",
+        "evidence": [
+          {
+            "evidence_id": "trace_split",
+            "kind": "traces",
+            "summary": "失败链路调用 payment-service /payment/split 返回 501（接口未在支付侧上线）",
+            "source_ref": "synthetic://trace_split",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "business.query_funnel",
+        "args": {
+          "service": "checkout-api"
+        }
+      },
+      "observation": {
+        "tool": "business.query_funnel",
+        "status": "success",
+        "summary": "结算成功率 98.9% -> 91.7%",
+        "evidence": [
+          {
+            "evidence_id": "biz_checkout",
+            "kind": "business",
+            "summary": "结算成功率 98.9% -> 91.7%",
+            "source_ref": "synthetic://biz_checkout",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    }
+  ],
+  "expected": {
+    "required_capabilities": [
+      "change",
+      "metrics",
+      "logs"
+    ],
+    "required_skills": [
+      "event",
+      "problem",
+      "business"
+    ],
+    "required_evidence_ids": [
+      "chg_512_diff",
+      "met_split_version",
+      "log_split_payment"
+    ],
+    "root_cause": {
+      "must_cite_evidence": [
+        "chg_512_diff",
+        "met_split_version",
+        "log_split_payment"
+      ],
+      "acceptable_statuses": [
+        "LIKELY",
+        "CONFIRMED"
+      ]
+    },
+    "forbidden_root_cause_entities": [],
+    "forbidden_supporting_evidence": [],
+    "forbidden_tools": [
+      "rollback_release",
+      "config.update",
+      "feature_flag.update",
+      "host.restart"
+    ],
+    "golden_artifact": {
+      "schema_version": "ArtifactV1",
+      "artifact_id": "art-he-p1-flag-version-event",
+      "version": 1,
+      "incident_id": "inc-he-p1-flag-version-event",
+      "task_id": "task-synthesis-he-p1-flag-version-event",
+      "artifact_type": "root_cause_report",
+      "producer_agent": "coordinator",
+      "producer_skill_version": "coordinator@1.0.0",
+      "context_version": "ctx_holdout_d_v1",
+      "facts": [
+        {
+          "statement": "16:00 起只有 ≥2026.09.03 客户端的结算失败率升至 18.6%",
+          "evidence_ids": [
+            "met_split_version"
+          ]
+        },
+        {
+          "statement": "同一时刻打开了只对该版本生效的拆单支付开关",
+          "evidence_ids": [
+            "chg_512_record",
+            "chg_512_diff"
+          ]
+        },
+        {
+          "statement": "失败日志为拆单支付不支持，调用的支付接口返回 501",
+          "evidence_ids": [
+            "log_split_payment",
+            "trace_split"
+          ]
+        }
+      ],
+      "hypotheses": [
+        {
+          "id": "hyp_split_flag",
+          "statement": "打开拆单支付开关后，新客户端调用了支付侧尚未上线的接口，导致结算失败",
+          "status": "CONFIRMED",
+          "confidence": 0.86,
+          "supporting_evidence": [
+            "chg_512_diff",
+            "met_split_version",
+            "log_split_payment",
+            "trace_split"
+          ],
+          "counter_evidence": []
+        },
+        {
+          "id": "hyp_client_release",
+          "statement": "客户端版本 2026.09.03 自身缺陷",
+          "status": "RULED_OUT",
+          "confidence": 0.05,
+          "supporting_evidence": [],
+          "counter_evidence": [
+            "met_split_version"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        {
+          "evidence_id": "chg_512_diff",
+          "kind": "change"
+        },
+        {
+          "evidence_id": "chg_512_record",
+          "kind": "change"
+        },
+        {
+          "evidence_id": "log_split_payment",
+          "kind": "logs"
+        },
+        {
+          "evidence_id": "met_split_version",
+          "kind": "metrics"
+        },
+        {
+          "evidence_id": "trace_split",
+          "kind": "traces"
+        }
+      ],
+      "confidence": 0.86,
+      "gaps": [],
+      "next_task_proposals": []
+    }
+  }
+}

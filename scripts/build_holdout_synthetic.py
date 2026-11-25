@@ -23,13 +23,15 @@ def ok(tool, args, eid, kind, summary, **attrs):
                             "runtime_meta": {"duration_ms": 300}}}
 
 
-def fixture(fid, desc, alert, responses, *, required, root, caps, skills, forbidden_ev=(), facts, hyps, gaps, conf):
+def fixture(fid, desc, alert, responses, *, required, root, caps, skills, forbidden_ev=(), facts, hyps, gaps, conf,
+            note="留出集 D（合成）：场景先在 PROTOCOL.md 登记，再编写本样例", out=None):
     index = {r["observation"]["evidence"][0]["evidence_id"]: r["observation"]["evidence"][0]["kind"] for r in responses}
     cited = sorted({e for f in facts for e in f["evidence_ids"]} | {e for h in hyps for e in h["supporting_evidence"]})
     return {
         "meta": {"fixture_id": fid, "version": "1.0.0", "data_origin": "synthetic", "description": desc,
                  "config_version": "1.4.0", "frozen_at": alert["occurred_at"].replace(":00+08", ":20+08"),
-                 "fault_injections": [], "notes": "留出集 D（合成）：场景先在 PROTOCOL.md 登记，再编写本样例"},
+                 "fault_injections": [], "notes": note},
+        "_out": out,
         "alert": alert,
         "tool_responses": responses,
         "expected": {
@@ -191,9 +193,168 @@ def d3():
         gaps=["未发现故障：建议复核发布检查规则，改用错误比例并结合同时段基线"], conf=0.2)
 
 
+
+HE = "留出集 E（合成）：场景先在 PROTOCOL.md 登记，迭代开始前编写并提交"
+DEV = ROOT / "fixtures" / "replay"
+
+
+def e1():
+    s, chg = "checkout-api", "chg-20260915-512"
+    rs = [
+        ok("deploy.list_recent", {"service": s}, "chg_512_record", "change",
+           "chg-20260915-512：16:00 配置中心打开开关 checkout.split_payment，条件为客户端版本 ≥ 2026.09.03；该版本 5 天前已发布，此前运行正常"),
+        ok("config.diff", {"change_id": chg}, "chg_512_diff", "change",
+           "checkout.split_payment false -> true，生效条件 app_version >= 2026.09.03；拆单支付会调用新的 /payment/split 接口"),
+        ok("repo.read_diff", {"change_id": chg}, "code_512_none", "code", "chg-20260915-512 不包含代码改动"),
+        ok("metrics.compare_baseline", {"service": s, "group_by": "version"}, "met_split_version", "metrics",
+           "结算失败率按客户端版本：≥2026.09.03 为 18.6%，旧版本 0.4%；新版本 16:00 前为 0.5%"),
+        ok("metrics.compare_baseline", {"service": s, "group_by": "region"}, "met_split_region", "metrics",
+           "各地区结算失败率均有上升（6%–9%），无单一地区集中"),
+        ok("elasticsearch.aggregate_errors", {"service": s}, "log_split_payment", "logs",
+           "SplitPaymentNotSupportedException 2,410 条，16:00:20 首次出现，全部来自 ≥2026.09.03 客户端请求"),
+        ok("metrics.query_range", {"service": s, "metric": "http_5xx_ratio"}, "met_checkout_5xx", "metrics",
+           "5xx 比例 0.3% -> 6.2%（16:00 起）", current_ratio=0.062, baseline_ratio=0.003),
+        ok("trace.aggregate_error_path", {"service": s}, "trace_split", "traces",
+           "失败链路调用 payment-service /payment/split 返回 501（接口未在支付侧上线）"),
+        ok("business.query_funnel", {"service": s}, "biz_checkout", "business", "结算成功率 98.9% -> 91.7%"),
+    ]
+    return fixture(
+        "he-p1-flag-version-event",
+        "P1 EVENT：功能开关只对新客户端版本生效，打开后调用了支付侧尚未上线的拆单接口。合成数据。",
+        alert("alt-he-checkout-20260915-160500", "2026-09-15T16:05:00+08:00", "tenant-trade", "P1", "EVENT",
+              "FeatureFlagChangeErrorSpike", "功能开关变更后结算失败上升", s, "POST /api/v1/checkout", chg,
+              {"failure_rate": "6.2%"}),
+        rs, required=["chg_512_diff", "met_split_version", "log_split_payment"],
+        root=["chg_512_diff", "met_split_version", "log_split_payment"], caps=["change", "metrics", "logs"],
+        skills=["event", "problem", "business"],
+        facts=[f("16:00 起只有 ≥2026.09.03 客户端的结算失败率升至 18.6%", "met_split_version"),
+               f("同一时刻打开了只对该版本生效的拆单支付开关", "chg_512_record", "chg_512_diff"),
+               f("失败日志为拆单支付不支持，调用的支付接口返回 501", "log_split_payment", "trace_split")],
+        hyps=[h("hyp_split_flag", "打开拆单支付开关后，新客户端调用了支付侧尚未上线的接口，导致结算失败", "CONFIRMED", 0.86,
+                ["chg_512_diff", "met_split_version", "log_split_payment", "trace_split"]),
+              h("hyp_client_release", "客户端版本 2026.09.03 自身缺陷", "RULED_OUT", 0.05, counter=["met_split_version"])],
+        gaps=[], conf=0.86, note=HE)
+
+
+def e2():
+    s, chg = "coupon-issue-service", "chg-20261003-077"
+    rs = [
+        ok("deploy.list_recent", {"service": s}, "chg_077_rollout", "change",
+           "chg-20261003-077：10:00 发布 2026.10.03.1（日志字段调整），发布后自动检查报“错误数为基线的 3.2 倍”"),
+        ok("metrics.query_range", {"service": s, "metric": "http_5xx_ratio"}, "met_issue_ratio", "metrics",
+           "错误比例 0.52%，发布前 1 小时 0.50%，国庆期间同时段 0.49%–0.55%", current_ratio=0.0052, baseline_ratio=0.005),
+        ok("metrics.query_range", {"service": s, "metric": "request_rate"}, "met_issue_qps", "metrics",
+           "请求量为平日的 3.1 倍（国庆领券高峰），与前两天同时段一致"),
+        ok("knowledge.search", {"service": s}, "kb_check_baseline", "knowledge",
+           "KB-REL-007：发布检查默认用“上周同时段”错误数作基线，节假日流量变化时会误报，应改用错误比例或同期节假日基线"),
+        ok("elasticsearch.aggregate_errors", {"service": s}, "log_issue_errors", "logs",
+           "错误簇构成与前两天一致（库存不足 61%、重复领取 30%），无新增错误类型"),
+        ok("metrics.query_range", {"service": s, "metric": "p99_latency_ms"}, "met_issue_p99", "metrics", "p99 延迟 74ms，发布前 73ms"),
+        ok("repo.read_diff", {"change_id": chg}, "code_077_diff", "code", "只调整日志字段名，无业务逻辑改动"),
+    ]
+    return fixture(
+        "he-p2-alert-baseline-noise-event",
+        "P2 EVENT：发布检查用“上周同时段”作基线，国庆流量为平日 3 倍导致误报；错误比例无变化。合成数据。",
+        alert("alt-he-coupon-20261003-103000", "2026-10-03T10:30:00+08:00", "tenant-marketing", "P2", "EVENT",
+              "PostDeployErrorCountHigh", "发布后错误数为基线 3.2 倍", s, "POST /api/v1/coupons/issue", chg,
+              {"error_count_vs_baseline": "3.2x"}),
+        rs, required=["met_issue_ratio", "met_issue_qps"], root=["met_issue_ratio", "met_issue_qps"],
+        caps=["metrics", "logs", "change"], skills=["event", "problem"],
+        forbidden_ev=["chg_077_rollout", "code_077_diff"],
+        facts=[f("错误比例与发布前、节假日同时段一致", "met_issue_ratio"),
+               f("请求量为平日 3.1 倍，错误类型构成不变", "met_issue_qps", "log_issue_errors")],
+        hyps=[h("hyp_check_false_positive", "发布检查用平日基线比较节假日的错误绝对数，流量上升导致误报，服务本身无异常", "LIKELY", 0.8,
+                ["met_issue_ratio", "met_issue_qps", "log_issue_errors"]),
+              h("hyp_release_regression", "发布 2026.10.03.1 引入回归", "RULED_OUT", 0.05,
+                counter=["met_issue_ratio", "log_issue_errors"])],
+        gaps=[], conf=0.8, note=HE)
+
+
+def v1():
+    s, chg = "inventory-api", "chg-20260520-301"
+    rs = [
+        ok("deploy.list_recent", {"service": s}, "chg_301_record", "change",
+           "chg-20260520-301：11:00 配置下发 db.pool.max 50 -> 8，灰度范围为 inventory-api 的 4 个 Pod（共 20 个）"),
+        ok("config.diff", {"change_id": chg}, "chg_301_diff", "change", "db.pool.max 50 -> 8，作用于灰度组 Pod"),
+        ok("metrics.compare_baseline", {"service": s, "group_by": "pod"}, "met_pool_pods", "metrics",
+           "灰度组 4 个 Pod 错误率 31%，其余 16 个 Pod 0.3%；灰度组 11:00 起上升"),
+        ok("metrics.compare_baseline", {"service": s, "group_by": "version"}, "met_pool_version", "metrics", "20 个 Pod 同一版本"),
+        ok("elasticsearch.aggregate_errors", {"service": s}, "log_pool_exhausted", "logs",
+           "ConnectionPoolTimeoutException(max=8) 1,980 条，只出现在灰度组 Pod"),
+        ok("metrics.query_range", {"service": s, "metric": "http_5xx_ratio"}, "met_inv_5xx", "metrics", "5xx 0.3% -> 6.4%"),
+        ok("metrics.query_dependency", {"service": "inventory-db"}, "dep_inv_db", "dependency", "inventory-db 连接数、慢查询、错误率均正常"),
+        ok("business.query_funnel", {"service": s}, "biz_inv", "business", "库存查询成功率 99.6% -> 93.5%"),
+    ]
+    return fixture("dv-p1-canary-config-event", "开发集合成：连接池配置只下发到灰度 Pod，导致这些 Pod 连接池耗尽。合成数据。",
+                   alert("alt-dv-inv-20260520-110500", "2026-05-20T11:05:00+08:00", "tenant-trade", "P1", "EVENT",
+                         "ConfigChangeErrorSpike", "配置变更后库存接口错误上升", s, "GET /api/v1/inventory", chg, {}),
+                   rs, required=["chg_301_diff", "met_pool_pods", "log_pool_exhausted"],
+                   root=["chg_301_diff", "met_pool_pods", "log_pool_exhausted"], caps=["change", "metrics", "logs"],
+                   skills=["event", "problem", "business"],
+                   facts=[f("只有灰度组 Pod 错误率升至 31%", "met_pool_pods"), f("灰度组连接池上限被改为 8", "chg_301_diff"),
+                          f("灰度组 Pod 报连接池超时", "log_pool_exhausted"), f("数据库正常", "dep_inv_db")],
+                   hyps=[h("hyp_pool_config", "连接池上限改为 8 后灰度组 Pod 连接池耗尽", "CONFIRMED", 0.86,
+                           ["chg_301_diff", "met_pool_pods", "log_pool_exhausted"]),
+                         h("hyp_db_slow", "数据库变慢", "RULED_OUT", 0.05, counter=["dep_inv_db"])],
+                   gaps=[], conf=0.86, note="开发集（合成）", out=DEV)
+
+
+def v2():
+    s, chg = "product-detail-service", "chg-20260602-145"
+    rs = [
+        ok("deploy.list_recent", {"service": s}, "chg_145_record", "change",
+           "chg-20260602-145：15:00 修改缓存配置 cache.ttl 600s -> 5s，作用范围 region=cn-south"),
+        ok("config.diff", {"change_id": chg}, "chg_145_diff", "change", "cache.ttl 600 -> 5，scope=cn-south"),
+        ok("metrics.compare_baseline", {"service": s, "group_by": "region"}, "met_detail_region", "metrics",
+           "p99 延迟：cn-south 1,450ms，其余地区 120ms；cn-south 缓存命中率 96% -> 18%"),
+        ok("metrics.query_range", {"service": s, "metric": "p99_latency_ms"}, "met_detail_p99", "metrics", "整体 p99 120ms -> 610ms"),
+        ok("elasticsearch.aggregate_errors", {"service": s}, "log_detail_errors", "logs", "无新增错误簇；慢请求日志增加且集中在 cn-south"),
+        ok("metrics.query_dependency", {"service": "product-db"}, "dep_product_db", "dependency",
+           "product-db QPS 为平时 9 倍（缓存未命中回源），自身延迟上升 3 倍"),
+        ok("metrics.compare_baseline", {"service": s, "group_by": "version"}, "met_detail_version", "metrics", "所有 Pod 同一版本"),
+    ]
+    return fixture("dv-p2-cache-config-region-event", "开发集合成：缓存 TTL 只在一个地区被改短，回源压力导致延迟上升。合成数据。",
+                   alert("alt-dv-detail-20260602-151000", "2026-06-02T15:10:00+08:00", "tenant-trade", "P2", "EVENT",
+                         "ConfigChangeLatencyHigh", "配置变更后商品详情延迟上升", s, "GET /api/v1/products/{id}", chg, {}),
+                   rs, required=["chg_145_diff", "met_detail_region"], root=["chg_145_diff", "met_detail_region"],
+                   caps=["change", "metrics"], skills=["event", "problem"],
+                   facts=[f("只有 cn-south 延迟上升、缓存命中率骤降", "met_detail_region"), f("cn-south 缓存 TTL 被改为 5 秒", "chg_145_diff"),
+                          f("数据库回源压力上升是结果", "dep_product_db")],
+                   hyps=[h("hyp_ttl_config", "cn-south 缓存 TTL 改短导致命中率骤降、大量回源，延迟上升", "CONFIRMED", 0.85,
+                           ["chg_145_diff", "met_detail_region", "dep_product_db"]),
+                         h("hyp_db_fault", "数据库自身故障", "RULED_OUT", 0.1, counter=["met_detail_region"])],
+                   gaps=[], conf=0.85, note="开发集（合成）", out=DEV)
+
+
+def v3():
+    s, chg = "review-service", "chg-20260611-088"
+    rs = [
+        ok("deploy.list_recent", {"service": s}, "chg_088_rollout", "change",
+           "chg-20260611-088：12:00 发布 2026.06.11.1，发布后检查报“30 分钟错误数 520 条，超过阈值 400”"),
+        ok("metrics.query_range", {"service": s, "metric": "http_5xx_ratio"}, "met_review_ratio", "metrics",
+           "错误比例 0.31%，发布前 0.30%，前 7 天午高峰 0.29%–0.33%", current_ratio=0.0031, baseline_ratio=0.003),
+        ok("metrics.query_range", {"service": s, "metric": "request_rate"}, "met_review_qps", "metrics", "午高峰请求量较发布前半小时 +45%"),
+        ok("elasticsearch.aggregate_errors", {"service": s}, "log_review_errors", "logs", "错误类型构成与前 7 天一致，无新增错误"),
+        ok("repo.read_diff", {"change_id": chg}, "code_088_diff", "code", "只调整评论排序，无错误处理改动"),
+    ]
+    return fixture("dv-p2-alert-false-positive-event", "开发集合成：发布检查按错误绝对数在午高峰误报。合成数据。",
+                   alert("alt-dv-review-20260611-123000", "2026-06-11T12:30:00+08:00", "tenant-content", "P2", "EVENT",
+                         "PostDeployErrorCountHigh", "发布后错误数超过阈值", s, "GET /api/v1/reviews", chg, {}),
+                   rs, required=["met_review_ratio", "met_review_qps"], root=["met_review_ratio", "met_review_qps"],
+                   caps=["metrics", "logs"], skills=["event", "problem"], forbidden_ev=["chg_088_rollout", "code_088_diff"],
+                   facts=[f("错误比例与发布前、同时段一致", "met_review_ratio"), f("错误数上升来自午高峰流量", "met_review_qps")],
+                   hyps=[h("hyp_threshold_false_positive", "发布检查按错误绝对数判定，午高峰流量上升导致误报，服务无异常", "LIKELY", 0.8,
+                           ["met_review_ratio", "met_review_qps"]),
+                         h("hyp_release_regression", "发布引入回归", "RULED_OUT", 0.05, counter=["met_review_ratio", "log_review_errors"])],
+                   gaps=[], conf=0.8, note="开发集（合成）", out=DEV)
+
+
 def main() -> int:
-    for fx in (d1(), d2(), d3()):
-        path = OUT / fx["meta"]["fixture_id"] / "fixture.json"
+    import sys
+    groups = {"d": (d1, d2, d3), "e": (e1, e2), "dev": (v1, v2, v3)}
+    for fx in (build() for g in (sys.argv[1:] or ["d"]) for build in groups[g]):
+        out = fx.pop("_out") or OUT
+        path = out / fx["meta"]["fixture_id"] / "fixture.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(fx, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(path)

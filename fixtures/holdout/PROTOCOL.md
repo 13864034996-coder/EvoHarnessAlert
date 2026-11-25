@@ -76,3 +76,37 @@ Agent 代码冻结在 `5bfb671`，评测期间未改动。每案例取按时间�
 - 平均 30.7 秒 / 次，有效运行估算共 ¥1.33。
 - 无法转换：RE3-TT 4 个案例（见上文“补充”）。若把它们计为失败，12+4 个预选案例中 11 个 3 次全过。
 - 局限：A、B 是同 6 个故障组合的不同重复，彼此相关；全部来自 Online Boutique 一个系统。
+
+## 补充（2026-11-25，先于取数和编写样例提交）：留出集 C / D——覆盖 Host、Event、Business Skill
+
+A / B 只路由到 Problem Skill，自进化门槛对其他 Skill 只能记“不适用”。本节补齐。Agent 侧代码冻结在提交本节时的 HEAD；
+评测期间只允许修改数据转换脚本和新增样例文件。
+
+### 留出集 C（公开数据，Host + Problem）
+
+- 来源：RCAEval RE2-OB（资源类故障，开发集与 A / B 均未使用 RE2）。
+- 选择规则：5 个根因服务（checkoutservice、currencyservice、emailservice、productcatalogservice、recommendationservice）
+  × 故障 {cpu, mem}，各取第 1 次重复，共 10 个案例。不选 disk（数据集只有 cartservice / redis 有磁盘 IO 指标）、
+  delay / loss / socket（非主机资源类）。
+- 告警构造（不读标注）：注入后 CPU、内存两类容器指标相对注入前上升倍数最大的容器，生成 P1 HOST 告警
+  （problem_hosts = 该容器）。路由规则因此要求 Host + Problem 两个 Skill。
+- 期望：根因为标注的根因服务；必须引用该服务的主机指标证据；若该服务的依赖指标（延迟或被调用失败）有变化
+  （延迟 ≥ 1.2 倍或注入后出现失败调用），同时必须引用依赖证据。
+- 无法转换：告警容器不是根因服务（资源信号没有指向根因）时拒绝生成，单列报告，不替换。
+
+### 留出集 D（合成，Event / Business）
+
+公开数据没有变更记录和业务漏斗，Event、Business Skill 只能用合成样例覆盖。样例由迭代提示词的同一作者编写，
+证据强度弱于公开数据，结果单独报告。三个场景在编写前确定如下：
+
+1. `ho-p1-pricing-flag-event`：P1 EVENT 告警。配置中心开关打开新定价规则后，华东地区下单校验失败上升；
+   根因为该配置变更。路由：Event + Problem + Business。
+2. `ho-p1-payment-channel-business`：P1 BUSINESS 告警。支付成功率下降，根因为第三方支付渠道自身降级；
+   同时段有一次无关的发布（只改了文案），根因假设不得以它为支持证据。路由：Business + Problem + Event。
+3. `ho-p2-deploy-noise-event`：P2 EVENT 告警。发布后的自动检查报“错误数偏高”，但错误率与发布前和前 7 天同时段一致，
+   不存在故障；证据不足以支持任何根因（root_cause 为 null）。路由：Event + Problem。
+
+### 评测
+
+与 A / B 相同：每个案例 3 次真实回放，一次性跑完，不改代码；基础设施失败（网络、余额）的运行判为无效后补跑。
+C、D 分开报告，不与 A / B 合并成一个数字。

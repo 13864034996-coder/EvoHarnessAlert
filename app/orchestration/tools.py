@@ -163,10 +163,10 @@ PROBLEM_ALERT_SKILL = AgentProfile(
 
 EVENT_ALERT_SKILL = AgentProfile(
     name="event-alert-agent",
-    skill_version="event-alert-skill@1.1.0",  # 1.1.0：按变更作用范围对照；计数类告警查比例与请求量
+    skill_version="event-alert-skill@1.2.0",  # 1.2.0：可查询指标时间序列（判断计数类告警是否误报）
     allowed_tools=frozenset({
         "deploy.list_recent", "config.diff", "repo.read_diff", "metrics.compare_baseline",
-        "elasticsearch.aggregate_errors", "knowledge.search",
+        "metrics.query_range", "elasticsearch.aggregate_errors", "knowledge.search",
     }),
     budget=TaskBudget(model_calls=3, tool_calls=10, input_tokens=12000, output_tokens=1800, wall_clock_seconds=180),
 )

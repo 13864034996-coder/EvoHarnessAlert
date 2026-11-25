@@ -485,3 +485,9 @@ def test_event_skill_checks_ratio_and_volume_for_count_based_alerts():
     from app.orchestration.tools import EVENT_ALERT_SKILL
     prompt = system_prompt(EVENT_ALERT_SKILL, TaskKind.SKILL)
     assert "request_rate" in prompt and "作用范围" in prompt
+
+
+def test_event_skill_can_query_the_metrics_its_prompt_asks_for():
+    # devfix1：提示词要求查 request_rate，但 Event 白名单里没有 metrics.query_range
+    from app.orchestration.tools import EVENT_ALERT_SKILL
+    assert "metrics.query_range" in EVENT_ALERT_SKILL.allowed_tools

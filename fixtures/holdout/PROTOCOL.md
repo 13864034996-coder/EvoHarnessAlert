@@ -159,3 +159,9 @@ C / D 的结果作为历史记录保留，不重新计分、不在其上调提�
 - 合成 Event：`he-p1-flag-version-event`（功能开关只对新版本生效）、`he-p2-alert-baseline-noise-event`
   （告警基线窗口选错导致误报）。
 - 评测：代码冻结后每案例 3 次，一次性跑完；转换失败的单列，不替换。
+
+## 记录（2026-11-25）：留出集 E 评测被余额耗尽中断
+
+Agent 代码冻结在 `f4f5d76`。运行到 `re2ob_currencyservice_cpu_3` 第 3 次时 DeepSeek 返回 HTTP 402（余额不足），
+之后 10 次运行未得到模型判断，判为无效。已完成的有效运行：checkoutservice-cpu-3 2/3、checkoutservice-mem-3 3/3、
+currencyservice-cpu-3 2/2（共 7/8）。充值后用同一冻结代码补跑其余运行，期间不改任何代码。

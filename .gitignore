@@ -11,3 +11,5 @@ data/*.xlsx
 data/chroma/
 target/
 .DS_Store
+debug.log
+.vscode/

@@ -135,3 +135,27 @@ C、D 分开报告，不与 A / B 合并成一个数字。
 结论：A / B（代码级故障、调用方告警）上的高通过率没有推广到资源类主机告警和 Event 告警。
 后续改进必须在开发集上进行（例如把 RE2-OB 其他重复加入开发集），再用新的、未使用过的重复做留出评测；
 不能在留出集 C / D 上调提示词后重新报告。
+
+## 补充（2026-11-25，先于取数、迭代和编写样例提交）：修复 Host / Event 场景的开发集与新留出集 E
+
+C / D 的结果作为历史记录保留，不重新计分、不在其上调提示词。修复只在开发集上迭代，最后用从未使用过的留出集 E 评测一次。
+
+### 样例设计修正（在构建新数据之前，统一用于新开发集和留出集 E）
+
+1. Host 样例：服务自身延迟改由 `metrics.query_range(metric=p99_latency_ms)` 提供（证据 `met_<svc>_latency`），根因证据
+   改为“主机指标 + 自身延迟”（延迟有变化时）；C 中要求对告警服务自身调用 `metrics.query_dependency` 不合理。
+2. 误报类样例：期望根因为“告警规则误报”（LIKELY 及以上，引用错误比例与流量 / 基线证据），不再用 root_cause = null；
+   D 中的 `ho-p2-deploy-noise-event` 期望设计有歧义。
+
+### 新开发集（用于迭代）
+
+- RCAEval RE2-OB：与 C 相同的 5 个服务 × {cpu, mem}，取**第 2 次**重复（10 个），host 模式转换。
+- 合成 Event：`dv-p1-canary-config-event`（连接池配置只下发到部分 Pod，按 Pod 对照）、
+  `dv-p2-cache-config-region-event`（缓存配置只作用于一个地区，延迟上升）、`dv-p2-alert-false-positive-event`（流量高峰误报）。
+
+### 留出集 E（迭代前构建并提交，迭代期间不运行）
+
+- RCAEval RE2-OB：同 5 个服务 × {cpu, mem}，取**第 3 次**重复（10 个）。
+- 合成 Event：`he-p1-flag-version-event`（功能开关只对新版本生效）、`he-p2-alert-baseline-noise-event`
+  （告警基线窗口选错导致误报）。
+- 评测：代码冻结后每案例 3 次，一次性跑完；转换失败的单列，不替换。

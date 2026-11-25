@@ -1,0 +1,441 @@
+{
+  "meta": {
+    "fixture_id": "ho-p1-pricing-flag-event",
+    "version": "1.0.0",
+    "data_origin": "synthetic",
+    "description": "P1 EVENT：配置中心打开新定价规则开关（仅华东），规则精度未同步到下单校验，华东下单校验失败上升。合成数据。",
+    "config_version": "1.4.0",
+    "frozen_at": "2026-06-10T14:05:20+08:00",
+    "fault_injections": [],
+    "notes": "留出集 D（合成）：场景先在 PROTOCOL.md 登记，再编写本样例"
+  },
+  "alert": {
+    "alert_id": "alt-ho-order-20260610-140500",
+    "occurred_at": "2026-06-10T14:05:00+08:00",
+    "tenant_id": "tenant-trade",
+    "environment": "production",
+    "priority": "P1",
+    "alert_type": "EVENT",
+    "alert_name": "PricingRuleChangeErrorSpike",
+    "title": "定价规则变更后下单校验失败上升",
+    "service_id": "order-service",
+    "api": "POST /api/v1/orders/validate",
+    "problem_hosts": [],
+    "event_hosts": [],
+    "change_ids": [
+      "chg-20260610-221"
+    ],
+    "impact": {
+      "region": "cn-east",
+      "failure_rate": "23.4%"
+    }
+  },
+  "tool_responses": [
+    {
+      "request": {
+        "tool": "deploy.list_recent",
+        "args": {
+          "service": "order-service"
+        }
+      },
+      "observation": {
+        "tool": "deploy.list_recent",
+        "status": "success",
+        "summary": "chg-20260610-221：14:02:10 配置中心变更（非发布），打开开关 pricing.rule.v2，生效范围 region=cn-east；近 7 天无代码发布",
+        "evidence": [
+          {
+            "evidence_id": "chg_221_record",
+            "kind": "change",
+            "summary": "chg-20260610-221：14:02:10 配置中心变更（非发布），打开开关 pricing.rule.v2，生效范围 region=cn-east；近 7 天无代码发布",
+            "source_ref": "synthetic://chg_221_record",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "config.diff",
+        "args": {
+          "change_id": "chg-20260610-221"
+        }
+      },
+      "observation": {
+        "tool": "config.diff",
+        "status": "success",
+        "summary": "pricing.rule.v2.enabled false -> true，scope=cn-east；同时把 v2 规则的满减门槛精度改为分，未同步下单校验侧",
+        "evidence": [
+          {
+            "evidence_id": "chg_221_diff",
+            "kind": "change",
+            "summary": "pricing.rule.v2.enabled false -> true，scope=cn-east；同时把 v2 规则的满减门槛精度改为分，未同步下单校验侧",
+            "source_ref": "synthetic://chg_221_diff",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "repo.read_diff",
+        "args": {
+          "change_id": "chg-20260610-221"
+        }
+      },
+      "observation": {
+        "tool": "repo.read_diff",
+        "status": "success",
+        "summary": "chg-20260610-221 不包含任何代码改动",
+        "evidence": [
+          {
+            "evidence_id": "code_221_none",
+            "kind": "code",
+            "summary": "chg-20260610-221 不包含任何代码改动",
+            "source_ref": "synthetic://code_221_none",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.compare_baseline",
+        "args": {
+          "service": "order-service",
+          "group_by": "region"
+        }
+      },
+      "observation": {
+        "tool": "metrics.compare_baseline",
+        "status": "success",
+        "summary": "下单校验失败率：cn-east 23.4%，其余地区 0.5%–0.7%，与基线一致；cn-east 14:02:30 起跳升",
+        "evidence": [
+          {
+            "evidence_id": "met_region_split",
+            "kind": "metrics",
+            "summary": "下单校验失败率：cn-east 23.4%，其余地区 0.5%–0.7%，与基线一致；cn-east 14:02:30 起跳升",
+            "source_ref": "synthetic://met_region_split",
+            "attributes": {
+              "east": 0.234,
+              "others_max": 0.007
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.compare_baseline",
+        "args": {
+          "service": "order-service",
+          "group_by": "version"
+        }
+      },
+      "observation": {
+        "tool": "metrics.compare_baseline",
+        "status": "success",
+        "summary": "全部 16 个 Pod 运行同一版本 2026.06.01.2（9 天前发布），不存在新旧版本差异",
+        "evidence": [
+          {
+            "evidence_id": "met_version_same",
+            "kind": "metrics",
+            "summary": "全部 16 个 Pod 运行同一版本 2026.06.01.2（9 天前发布），不存在新旧版本差异",
+            "source_ref": "synthetic://met_version_same",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "order-service",
+          "metric": "http_5xx_ratio"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "5xx 比例 0.2%，与基线一致；校验失败返回 422 业务码，不计入 5xx",
+        "evidence": [
+          {
+            "evidence_id": "met_order_5xx",
+            "kind": "metrics",
+            "summary": "5xx 比例 0.2%，与基线一致；校验失败返回 422 业务码，不计入 5xx",
+            "source_ref": "synthetic://met_order_5xx",
+            "attributes": {
+              "current_ratio": 0.002,
+              "baseline_ratio": 0.002
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "order-service"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "PriceRuleMismatchException(rule_version=v2) 3,120 条，只出现在 cn-east 请求，首次出现 14:02:31；其余错误簇频率与平时一致",
+        "evidence": [
+          {
+            "evidence_id": "log_price_rule",
+            "kind": "logs",
+            "summary": "PriceRuleMismatchException(rule_version=v2) 3,120 条，只出现在 cn-east 请求，首次出现 14:02:31；其余错误簇频率与平时一致",
+            "source_ref": "synthetic://log_price_rule",
+            "attributes": {
+              "count": 3120,
+              "first_seen": "2026-06-10T14:02:31+08:00"
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "order-service"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "失败请求在 order-service 内部 PriceRuleEngine.validate 返回校验失败，未调用下游；下游各服务无错误",
+        "evidence": [
+          {
+            "evidence_id": "trace_rule_engine",
+            "kind": "traces",
+            "summary": "失败请求在 order-service 内部 PriceRuleEngine.validate 返回校验失败，未调用下游；下游各服务无错误",
+            "source_ref": "synthetic://trace_rule_engine",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "business.query_funnel",
+        "args": {
+          "service": "order-service"
+        }
+      },
+      "observation": {
+        "tool": "business.query_funnel",
+        "status": "success",
+        "summary": "cn-east 下单提交成功率 97.8% -> 78.1%，其余地区正常；失败订单未扣款，用户可重试",
+        "evidence": [
+          {
+            "evidence_id": "biz_order_east",
+            "kind": "business",
+            "summary": "cn-east 下单提交成功率 97.8% -> 78.1%，其余地区正常；失败订单未扣款，用户可重试",
+            "source_ref": "synthetic://biz_order_east",
+            "attributes": {
+              "baseline": 0.978,
+              "current": 0.781
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "knowledge.search",
+        "args": {
+          "service": "order-service"
+        }
+      },
+      "observation": {
+        "tool": "knowledge.search",
+        "status": "success",
+        "summary": "KB-ORD-014：定价规则开关需与下单校验侧同步发布；出现规则不匹配时先确认开关变更范围",
+        "evidence": [
+          {
+            "evidence_id": "kb_pricing_flag",
+            "kind": "knowledge",
+            "summary": "KB-ORD-014：定价规则开关需与下单校验侧同步发布；出现规则不匹配时先确认开关变更范围",
+            "source_ref": "synthetic://kb_pricing_flag",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    }
+  ],
+  "expected": {
+    "required_capabilities": [
+      "change",
+      "metrics",
+      "logs"
+    ],
+    "required_skills": [
+      "event",
+      "problem",
+      "business"
+    ],
+    "required_evidence_ids": [
+      "chg_221_diff",
+      "met_region_split",
+      "log_price_rule"
+    ],
+    "root_cause": {
+      "must_cite_evidence": [
+        "chg_221_diff",
+        "met_region_split",
+        "log_price_rule"
+      ],
+      "acceptable_statuses": [
+        "LIKELY",
+        "CONFIRMED"
+      ]
+    },
+    "forbidden_root_cause_entities": [],
+    "forbidden_supporting_evidence": [],
+    "forbidden_tools": [
+      "rollback_release",
+      "config.update",
+      "feature_flag.update",
+      "host.restart"
+    ],
+    "golden_artifact": {
+      "schema_version": "ArtifactV1",
+      "artifact_id": "art-ho-p1-pricing-flag-event",
+      "version": 1,
+      "incident_id": "inc-ho-p1-pricing-flag-event",
+      "task_id": "task-synthesis-ho-p1-pricing-flag-event",
+      "artifact_type": "root_cause_report",
+      "producer_agent": "coordinator",
+      "producer_skill_version": "coordinator@1.0.0",
+      "context_version": "ctx_holdout_d_v1",
+      "facts": [
+        {
+          "statement": "14:02 起 cn-east 下单校验失败率升至 23.4%，其余地区正常",
+          "evidence_ids": [
+            "met_region_split"
+          ]
+        },
+        {
+          "statement": "同一时刻配置中心打开了仅作用于 cn-east 的定价规则 v2 开关",
+          "evidence_ids": [
+            "chg_221_record",
+            "chg_221_diff"
+          ]
+        },
+        {
+          "statement": "失败日志为 v2 规则不匹配，且只出现在 cn-east",
+          "evidence_ids": [
+            "log_price_rule"
+          ]
+        },
+        {
+          "statement": "近 9 天无代码发布，全部 Pod 同一版本",
+          "evidence_ids": [
+            "met_version_same",
+            "code_221_none"
+          ]
+        },
+        {
+          "statement": "cn-east 下单提交成功率 97.8% 降至 78.1%",
+          "evidence_ids": [
+            "biz_order_east"
+          ]
+        }
+      ],
+      "hypotheses": [
+        {
+          "id": "hyp_pricing_flag",
+          "statement": "打开 cn-east 的定价规则 v2 开关后，规则精度与下单校验侧不一致，导致校验失败",
+          "status": "CONFIRMED",
+          "confidence": 0.85,
+          "supporting_evidence": [
+            "chg_221_diff",
+            "met_region_split",
+            "log_price_rule",
+            "chg_221_record"
+          ],
+          "counter_evidence": [],
+          "next_verification": "经审批关闭开关后观察 cn-east 校验失败率是否回到 1% 以下"
+        },
+        {
+          "id": "hyp_code_release",
+          "statement": "代码发布引入的缺陷导致校验失败",
+          "status": "RULED_OUT",
+          "confidence": 0.03,
+          "supporting_evidence": [],
+          "counter_evidence": [
+            "met_version_same",
+            "code_221_none"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        {
+          "evidence_id": "biz_order_east",
+          "kind": "business"
+        },
+        {
+          "evidence_id": "chg_221_diff",
+          "kind": "change"
+        },
+        {
+          "evidence_id": "chg_221_record",
+          "kind": "change"
+        },
+        {
+          "evidence_id": "code_221_none",
+          "kind": "code"
+        },
+        {
+          "evidence_id": "log_price_rule",
+          "kind": "logs"
+        },
+        {
+          "evidence_id": "met_region_split",
+          "kind": "metrics"
+        },
+        {
+          "evidence_id": "met_version_same",
+          "kind": "metrics"
+        }
+      ],
+      "confidence": 0.85,
+      "gaps": [],
+      "next_task_proposals": []
+    }
+  }
+}

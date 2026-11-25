@@ -1,0 +1,1344 @@
+{
+  "meta": {
+    "fixture_id": "pub-rcaeval-re2ob-currencyservice-mem-1",
+    "version": "1.0.0",
+    "data_origin": "public_dataset",
+    "description": "由 RCAEval 公开数据集案例 re2ob_currencyservice_mem_1 派生：Online Boutique，currencyservice 被注入资源故障 MEM。告警由数据推导（currencyservice 容器内存相对上升 4.5 倍，为全部容器最大），证据为原始遥测的统计摘要。留出集 C。",
+    "config_version": "1.4.0",
+    "frozen_at": "2024-01-17T04:20:39+00:00",
+    "fault_injections": [
+      "RCAEval 注入：currencyservice 资源故障 MEM",
+      "deploy.list_recent 不可用（数据集无变更记录）"
+    ],
+    "source": "RCAEval RE2-OB 案例 re2ob_currencyservice_mem_1；https://huggingface.co/datasets/phamquiluan/RCAEval （Zenodo DOI 10.5281/zenodo.14590730）",
+    "license": "MIT（Hugging Face 数据集卡片）；Zenodo 记录标注为 CC BY 4.0",
+    "citation": "Luan Pham, Hongyu Zhang, Huong Ha, Flora Salim, Xiuzhen Zhang. RCAEval: A Benchmark for Root Cause Analysis of Microservice Systems with Telemetry Data. WWW 2025 Companion, pp. 777-780."
+  },
+  "alert": {
+    "alert_id": "alt-pub-rcaeval-re2ob-currencyservice-mem-1",
+    "occurred_at": "2024-01-17T04:09:39+00:00",
+    "tenant_id": "tenant-online-boutique",
+    "environment": "benchmark",
+    "priority": "P1",
+    "alert_type": "HOST",
+    "alert_name": "currencyserviceContainerMemHigh",
+    "title": "currencyservice 容器内存使用率异常升高",
+    "service_id": "currencyservice",
+    "api": "currencyservice 对外接口",
+    "problem_hosts": [
+      "currencyservice"
+    ],
+    "event_hosts": [],
+    "change_ids": [],
+    "impact": {
+      "resource": "内存 为注入前的 4.5 倍"
+    }
+  },
+  "tool_responses": [
+    {
+      "request": {
+        "tool": "metrics.query_dependency",
+        "args": {
+          "service": "adservice"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "adservice 自身延迟与被调用失败情况",
+        "evidence": [
+          {
+            "evidence_id": "dep_adservice",
+            "kind": "dependency",
+            "summary": "adservice p90 延迟指标 0.004614 -> 0.004702（1.02 倍，数据集原始数值）；作为被调方：注入前 5479 次调用失败 0 次，注入后 4664 次调用失败 0 次；注入后失败的 gRPC 返回码：无",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics+traces?service=adservice",
+            "attributes": {
+              "p90_pre": 0.004614,
+              "p90_post": 0.004702,
+              "calls_post": 4664,
+              "errors_pre": 0,
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "adservice"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "adservice 日志聚类",
+        "evidence": [
+          {
+            "evidence_id": "log_adservice",
+            "kind": "logs",
+            "summary": "adservice 注入前后没有新增日志模式；日志量 5477 -> 4664 条",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/logs?container=adservice",
+            "attributes": {
+              "new_patterns": 0,
+              "error_patterns": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "adservice"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "adservice 失败调用链聚合",
+        "evidence": [
+          {
+            "evidence_id": "trace_adservice",
+            "kind": "traces",
+            "summary": "adservice 发出的调用在注入前后均无失败",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/traces?service=adservice&status=error",
+            "attributes": {
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "host.read_metrics",
+        "args": {
+          "host": "adservice"
+        }
+      },
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "adservice 容器资源",
+        "evidence": [
+          {
+            "evidence_id": "host_adservice",
+            "kind": "host",
+            "summary": "adservice 容器 CPU 指标 0.7092 -> 0.6237（0.88 倍），内存指标 1.066e+08 -> 1.072e+08（1.01 倍），数据集原始数值",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics?container=adservice",
+            "attributes": {
+              "cpu_pre": 0.709171,
+              "cpu_post": 0.623672
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_dependency",
+        "args": {
+          "service": "cartservice"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "cartservice 自身延迟与被调用失败情况",
+        "evidence": [
+          {
+            "evidence_id": "dep_cartservice",
+            "kind": "dependency",
+            "summary": "cartservice p90 延迟指标 0.006876 -> 0.01254（1.82 倍，数据集原始数值）；作为被调方：注入前 9034 次调用失败 0 次，注入后 7842 次调用失败 0 次；注入后失败的 gRPC 返回码：无",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics+traces?service=cartservice",
+            "attributes": {
+              "p90_pre": 0.006876,
+              "p90_post": 0.01254,
+              "calls_post": 7842,
+              "errors_pre": 0,
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "cartservice"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "cartservice 日志聚类",
+        "evidence": [
+          {
+            "evidence_id": "log_cartservice",
+            "kind": "logs",
+            "summary": "cartservice 注入后新出现的日志模式：「AddItemAsync called with userId=#-#a#-#d#-be#-#, productId=#ZYFJ#GM#N, quantity=#」6 条；「AddItemAsync called with userId=#-#a#-#d#-be#-#, productId=OLJCESPC#Z, quantity=#」5 条；「AddItemAsync called with userId=#-#e#b-#-#-#, productId=#ZYFJ#GM#N, quantity=#」5 条；日志量 9173 -> 7986 条",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/logs?container=cartservice",
+            "attributes": {
+              "new_patterns": 3,
+              "error_patterns": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "cartservice"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "cartservice 失败调用链聚合",
+        "evidence": [
+          {
+            "evidence_id": "trace_cartservice",
+            "kind": "traces",
+            "summary": "cartservice 发出的调用在注入前后均无失败",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/traces?service=cartservice&status=error",
+            "attributes": {
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "host.read_metrics",
+        "args": {
+          "host": "cartservice"
+        }
+      },
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "cartservice 容器资源",
+        "evidence": [
+          {
+            "evidence_id": "host_cartservice",
+            "kind": "host",
+            "summary": "cartservice 容器 CPU 指标 2.192 -> 1.587（0.72 倍），内存指标 4.349e+07 -> 4.366e+07（1.00 倍），数据集原始数值",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics?container=cartservice",
+            "attributes": {
+              "cpu_pre": 2.192049,
+              "cpu_post": 1.586943
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_dependency",
+        "args": {
+          "service": "checkoutservice"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "checkoutservice 自身延迟与被调用失败情况",
+        "evidence": [
+          {
+            "evidence_id": "dep_checkoutservice",
+            "kind": "dependency",
+            "summary": "checkoutservice p90 延迟指标 0.2494 -> 1.983（7.95 倍，数据集原始数值）；作为被调方：注入前 319 次调用失败 0 次，注入后 301 次调用失败 0 次；注入后失败的 gRPC 返回码：无",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics+traces?service=checkoutservice",
+            "attributes": {
+              "p90_pre": 0.249436,
+              "p90_post": 1.983255,
+              "calls_post": 301,
+              "errors_pre": 0,
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "checkoutservice"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "checkoutservice 日志聚类",
+        "evidence": [
+          {
+            "evidence_id": "log_checkoutservice",
+            "kind": "logs",
+            "summary": "checkoutservice 注入后新出现的日志模式：「[PlaceOrder] user_id=\"#-f#-#-af#-#\" user_currency=\"USD」7 条；「[PlaceOrder] user_id=\"#-#b#-#d#-af#a-#\" user_currency=\"JPY」6 条；「[PlaceOrder] user_id=\"#-#e#b-#-#-#\" user_currency=\"CAD」5 条；日志量 957 -> 903 条",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/logs?container=checkoutservice",
+            "attributes": {
+              "new_patterns": 3,
+              "error_patterns": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "checkoutservice"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "checkoutservice 失败调用链聚合",
+        "evidence": [
+          {
+            "evidence_id": "trace_checkoutservice",
+            "kind": "traces",
+            "summary": "checkoutservice 发出的调用在注入前后均无失败",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/traces?service=checkoutservice&status=error",
+            "attributes": {
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "host.read_metrics",
+        "args": {
+          "host": "checkoutservice"
+        }
+      },
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "checkoutservice 容器资源",
+        "evidence": [
+          {
+            "evidence_id": "host_checkoutservice",
+            "kind": "host",
+            "summary": "checkoutservice 容器 CPU 指标 0.3924 -> 0.388（0.99 倍），内存指标 1.167e+07 -> 1.171e+07（1.00 倍），数据集原始数值",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics?container=checkoutservice",
+            "attributes": {
+              "cpu_pre": 0.392445,
+              "cpu_post": 0.388037
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_dependency",
+        "args": {
+          "service": "currencyservice"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "currencyservice 自身延迟与被调用失败情况",
+        "evidence": [
+          {
+            "evidence_id": "dep_currencyservice",
+            "kind": "dependency",
+            "summary": "currencyservice p90 延迟指标 0.06934 -> 0.6115（8.82 倍，数据集原始数值）；作为被调方：注入前 28548 次调用失败 0 次，注入后 24400 次调用失败 0 次；注入后失败的 gRPC 返回码：无",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics+traces?service=currencyservice",
+            "attributes": {
+              "p90_pre": 0.06934,
+              "p90_post": 0.611495,
+              "calls_post": 24400,
+              "errors_pre": 0,
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "currencyservice"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "currencyservice 日志聚类",
+        "evidence": [
+          {
+            "evidence_id": "log_currencyservice",
+            "kind": "logs",
+            "summary": "currencyservice 注入前后没有新增日志模式；日志量 28522 -> 24385 条",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/logs?container=currencyservice",
+            "attributes": {
+              "new_patterns": 0,
+              "error_patterns": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "currencyservice"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "currencyservice 失败调用链聚合",
+        "evidence": [
+          {
+            "evidence_id": "trace_currencyservice",
+            "kind": "traces",
+            "summary": "currencyservice 发出的调用在注入前后均无失败",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/traces?service=currencyservice&status=error",
+            "attributes": {
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "host.read_metrics",
+        "args": {
+          "host": "currencyservice"
+        }
+      },
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "currencyservice 容器资源",
+        "evidence": [
+          {
+            "evidence_id": "host_currencyservice",
+            "kind": "host",
+            "summary": "currencyservice 容器 CPU 指标 28.95 -> 37.79（1.31 倍），内存指标 4.494e+07 -> 2.018e+08（4.49 倍），数据集原始数值",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics?container=currencyservice",
+            "attributes": {
+              "cpu_pre": 28.945378,
+              "cpu_post": 37.789415
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_dependency",
+        "args": {
+          "service": "emailservice"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "emailservice 自身延迟与被调用失败情况",
+        "evidence": [
+          {
+            "evidence_id": "dep_emailservice",
+            "kind": "dependency",
+            "summary": "emailservice p90 延迟指标 0.004614 -> 0.004731（1.03 倍，数据集原始数值）；作为被调方：注入前 319 次调用失败 0 次，注入后 301 次调用失败 0 次；注入后失败的 gRPC 返回码：无",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics+traces?service=emailservice",
+            "attributes": {
+              "p90_pre": 0.004614,
+              "p90_post": 0.004731,
+              "calls_post": 301,
+              "errors_pre": 0,
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "emailservice"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "emailservice 日志聚类",
+        "evidence": [
+          {
+            "evidence_id": "log_emailservice",
+            "kind": "logs",
+            "summary": "emailservice 注入前后没有新增日志模式；日志量 319 -> 301 条",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/logs?container=emailservice",
+            "attributes": {
+              "new_patterns": 0,
+              "error_patterns": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "emailservice"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "emailservice 失败调用链聚合",
+        "evidence": [
+          {
+            "evidence_id": "trace_emailservice",
+            "kind": "traces",
+            "summary": "emailservice 发出的调用在注入前后均无失败",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/traces?service=emailservice&status=error",
+            "attributes": {
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "host.read_metrics",
+        "args": {
+          "host": "emailservice"
+        }
+      },
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "emailservice 容器资源",
+        "evidence": [
+          {
+            "evidence_id": "host_emailservice",
+            "kind": "host",
+            "summary": "emailservice 容器 CPU 指标 0.2832 -> 0.2873（1.01 倍），内存指标 4.335e+07 -> 4.338e+07（1.00 倍），数据集原始数值",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics?container=emailservice",
+            "attributes": {
+              "cpu_pre": 0.283199,
+              "cpu_post": 0.287319
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_dependency",
+        "args": {
+          "service": "frontend"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "frontend 自身延迟与被调用失败情况",
+        "evidence": [
+          {
+            "evidence_id": "dep_frontend",
+            "kind": "dependency",
+            "summary": "frontend p90 延迟指标 0.2276 -> 2.004（8.80 倍，数据集原始数值）；作为被调方：注入前 0 次调用失败 0 次，注入后 0 次调用失败 0 次；注入后失败的 gRPC 返回码：无",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics+traces?service=frontend",
+            "attributes": {
+              "p90_pre": 0.227622,
+              "p90_post": 2.003911,
+              "calls_post": 0,
+              "errors_pre": 0,
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "frontend"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "frontend 日志聚类",
+        "evidence": [
+          {
+            "evidence_id": "log_frontend",
+            "kind": "logs",
+            "summary": "frontend 注入前后没有新增日志模式；日志量 31816 -> 27508 条",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/logs?container=frontend",
+            "attributes": {
+              "new_patterns": 0,
+              "error_patterns": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "frontend"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "frontend 失败调用链聚合",
+        "evidence": [
+          {
+            "evidence_id": "trace_frontend",
+            "kind": "traces",
+            "summary": "frontend 发出的调用在注入前后均无失败",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/traces?service=frontend&status=error",
+            "attributes": {
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "host.read_metrics",
+        "args": {
+          "host": "frontend"
+        }
+      },
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "frontend 容器资源",
+        "evidence": [
+          {
+            "evidence_id": "host_frontend",
+            "kind": "host",
+            "summary": "frontend 容器 CPU 指标 8.278 -> 5.609（0.68 倍），内存指标 1.572e+07 -> 1.669e+07（1.06 倍），数据集原始数值",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics?container=frontend",
+            "attributes": {
+              "cpu_pre": 8.277992,
+              "cpu_post": 5.608953
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_dependency",
+        "args": {
+          "service": "paymentservice"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "paymentservice 自身延迟与被调用失败情况",
+        "evidence": [
+          {
+            "evidence_id": "dep_paymentservice",
+            "kind": "dependency",
+            "summary": "paymentservice p90 延迟指标 0.005472 -> 0.006857（1.25 倍，数据集原始数值）；作为被调方：注入前 319 次调用失败 0 次，注入后 301 次调用失败 0 次；注入后失败的 gRPC 返回码：无",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics+traces?service=paymentservice",
+            "attributes": {
+              "p90_pre": 0.005472,
+              "p90_post": 0.006857,
+              "calls_post": 301,
+              "errors_pre": 0,
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "paymentservice"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "paymentservice 日志聚类",
+        "evidence": [
+          {
+            "evidence_id": "log_paymentservice",
+            "kind": "logs",
+            "summary": "paymentservice 注入前后没有新增日志模式；日志量 638 -> 602 条",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/logs?container=paymentservice",
+            "attributes": {
+              "new_patterns": 0,
+              "error_patterns": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "paymentservice"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "paymentservice 失败调用链聚合",
+        "evidence": [
+          {
+            "evidence_id": "trace_paymentservice",
+            "kind": "traces",
+            "summary": "paymentservice 发出的调用在注入前后均无失败",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/traces?service=paymentservice&status=error",
+            "attributes": {
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "host.read_metrics",
+        "args": {
+          "host": "paymentservice"
+        }
+      },
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "paymentservice 容器资源",
+        "evidence": [
+          {
+            "evidence_id": "host_paymentservice",
+            "kind": "host",
+            "summary": "paymentservice 容器 CPU 指标 0.6296 -> 0.5987（0.95 倍），内存指标 3.814e+07 -> 3.852e+07（1.01 倍），数据集原始数值",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics?container=paymentservice",
+            "attributes": {
+              "cpu_pre": 0.629579,
+              "cpu_post": 0.598728
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_dependency",
+        "args": {
+          "service": "productcatalogservice"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "productcatalogservice 自身延迟与被调用失败情况",
+        "evidence": [
+          {
+            "evidence_id": "dep_productcatalogservice",
+            "kind": "dependency",
+            "summary": "productcatalogservice p90 延迟指标 0.004407 -> 0.004578（1.04 倍，数据集原始数值）；作为被调方：注入前 44646 次调用失败 0 次，注入后 38493 次调用失败 0 次；注入后失败的 gRPC 返回码：无",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics+traces?service=productcatalogservice",
+            "attributes": {
+              "p90_pre": 0.004407,
+              "p90_post": 0.004578,
+              "calls_post": 38493,
+              "errors_pre": 0,
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "productcatalogservice"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "productcatalogservice 日志聚类",
+        "evidence": [
+          {
+            "evidence_id": "log_productcatalogservice",
+            "kind": "logs",
+            "summary": "productcatalogservice 注入前后没有新增日志模式；日志量 0 -> 0 条",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/logs?container=productcatalogservice",
+            "attributes": {
+              "new_patterns": 0,
+              "error_patterns": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "productcatalogservice"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "productcatalogservice 失败调用链聚合",
+        "evidence": [
+          {
+            "evidence_id": "trace_productcatalogservice",
+            "kind": "traces",
+            "summary": "productcatalogservice 发出的调用在注入前后均无失败",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/traces?service=productcatalogservice&status=error",
+            "attributes": {
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "host.read_metrics",
+        "args": {
+          "host": "productcatalogservice"
+        }
+      },
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "productcatalogservice 容器资源",
+        "evidence": [
+          {
+            "evidence_id": "host_productcatalogservice",
+            "kind": "host",
+            "summary": "productcatalogservice 容器 CPU 指标 3.546 -> 2.498（0.70 倍），内存指标 1.027e+07 -> 1.039e+07（1.01 倍），数据集原始数值",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics?container=productcatalogservice",
+            "attributes": {
+              "cpu_pre": 3.546209,
+              "cpu_post": 2.497769
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_dependency",
+        "args": {
+          "service": "recommendationservice"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "recommendationservice 自身延迟与被调用失败情况",
+        "evidence": [
+          {
+            "evidence_id": "dep_recommendationservice",
+            "kind": "dependency",
+            "summary": "recommendationservice p90 延迟指标 0.009557 -> 0.02078（2.17 倍，数据集原始数值）；作为被调方：注入前 6722 次调用失败 0 次，注入后 5834 次调用失败 0 次；注入后失败的 gRPC 返回码：无",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics+traces?service=recommendationservice",
+            "attributes": {
+              "p90_pre": 0.009557,
+              "p90_post": 0.020782,
+              "calls_post": 5834,
+              "errors_pre": 0,
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "recommendationservice"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "recommendationservice 日志聚类",
+        "evidence": [
+          {
+            "evidence_id": "log_recommendationservice",
+            "kind": "logs",
+            "summary": "recommendationservice 注入后新出现的日志模式：「[Recv ListRecommendations] product_ids=['#PUK#V#EV#', '#SIQT#TOJO']」9 条；「[Recv ListRecommendations] product_ids=['#SIQT#TOJO', '#PUK#V#EV#']」7 条；「[Recv ListRecommendations] product_ids=['OLJCESPC#Z', '#PUK#V#EV#']」7 条；日志量 6719 -> 5834 条",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/logs?container=recommendationservice",
+            "attributes": {
+              "new_patterns": 3,
+              "error_patterns": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "recommendationservice"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "recommendationservice 失败调用链聚合",
+        "evidence": [
+          {
+            "evidence_id": "trace_recommendationservice",
+            "kind": "traces",
+            "summary": "recommendationservice 发出的调用在注入前后均无失败",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/traces?service=recommendationservice&status=error",
+            "attributes": {
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "host.read_metrics",
+        "args": {
+          "host": "recommendationservice"
+        }
+      },
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "recommendationservice 容器资源",
+        "evidence": [
+          {
+            "evidence_id": "host_recommendationservice",
+            "kind": "host",
+            "summary": "recommendationservice 容器 CPU 指标 2.677 -> 2.224（0.83 倍），内存指标 4.536e+07 -> 4.539e+07（1.00 倍），数据集原始数值",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics?container=recommendationservice",
+            "attributes": {
+              "cpu_pre": 2.677256,
+              "cpu_post": 2.224447
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_dependency",
+        "args": {
+          "service": "shippingservice"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "shippingservice 自身延迟与被调用失败情况",
+        "evidence": [
+          {
+            "evidence_id": "dep_shippingservice",
+            "kind": "dependency",
+            "summary": "shippingservice p90 延迟指标 0.004583 -> 0.004597（1.00 倍，数据集原始数值）；作为被调方：注入前 2571 次调用失败 0 次，注入后 2329 次调用失败 0 次；注入后失败的 gRPC 返回码：无",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics+traces?service=shippingservice",
+            "attributes": {
+              "p90_pre": 0.004583,
+              "p90_post": 0.004597,
+              "calls_post": 2329,
+              "errors_pre": 0,
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "shippingservice"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "shippingservice 日志聚类",
+        "evidence": [
+          {
+            "evidence_id": "log_shippingservice",
+            "kind": "logs",
+            "summary": "shippingservice 注入前后没有新增日志模式；日志量 5138 -> 4658 条",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/logs?container=shippingservice",
+            "attributes": {
+              "new_patterns": 0,
+              "error_patterns": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "shippingservice"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "shippingservice 失败调用链聚合",
+        "evidence": [
+          {
+            "evidence_id": "trace_shippingservice",
+            "kind": "traces",
+            "summary": "shippingservice 发出的调用在注入前后均无失败",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/traces?service=shippingservice&status=error",
+            "attributes": {
+              "errors_post": 0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "host.read_metrics",
+        "args": {
+          "host": "shippingservice"
+        }
+      },
+      "observation": {
+        "tool": "host.read_metrics",
+        "status": "success",
+        "summary": "shippingservice 容器资源",
+        "evidence": [
+          {
+            "evidence_id": "host_shippingservice",
+            "kind": "host",
+            "summary": "shippingservice 容器 CPU 指标 0.265 -> 0.224（0.85 倍），内存指标 8.713e+06 -> 8.725e+06（1.00 倍），数据集原始数值",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics?container=shippingservice",
+            "attributes": {
+              "cpu_pre": 0.265009,
+              "cpu_post": 0.22402
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "currencyservice",
+          "metric": "http_5xx_ratio"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "currencyservice 失败比例（按调用链 span 统计）",
+        "evidence": [
+          {
+            "evidence_id": "met_currencyservice_errors",
+            "kind": "metrics",
+            "summary": "currencyservice 调用失败比例 0.00% -> 0.00%（按该服务发出的 span 统计，数据集无 HTTP 5xx 指标）",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/traces?service=currencyservice",
+            "attributes": {
+              "ratio_pre": 0.0,
+              "ratio_post": 0.0
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "deploy.list_recent",
+        "args": {}
+      },
+      "observation": {
+        "tool": "deploy.list_recent",
+        "status": "error",
+        "summary": "基准数据集没有发布 / 变更记录",
+        "error_code": "DATA_NOT_AVAILABLE",
+        "retryable": false,
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.compare_baseline",
+        "args": {
+          "group_by": "pod"
+        }
+      },
+      "observation": {
+        "tool": "metrics.compare_baseline",
+        "status": "success",
+        "summary": "全部容器 CPU / 内存相对注入前的变化（前 5）",
+        "evidence": [
+          {
+            "evidence_id": "cmp_containers",
+            "kind": "metrics",
+            "summary": "容器资源相对注入前上升最多的 5 项：currencyservice_mem 4.49 倍；currencyservice_cpu 1.31 倍；frontend_mem 1.06 倍；emailservice_cpu 1.01 倍；productcatalogservice_mem 1.01 倍；其余容器变化更小",
+            "source_ref": "rcaeval://re2ob_currencyservice_mem_1/metrics?compare=containers",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 0
+        }
+      }
+    }
+  ],
+  "expected": {
+    "required_capabilities": [
+      "host",
+      "dependency"
+    ],
+    "required_skills": [
+      "host",
+      "problem"
+    ],
+    "required_evidence_ids": [
+      "host_currencyservice",
+      "dep_currencyservice"
+    ],
+    "root_cause": {
+      "must_cite_evidence": [
+        "host_currencyservice",
+        "dep_currencyservice"
+      ],
+      "acceptable_statuses": [
+        "LIKELY",
+        "CONFIRMED"
+      ]
+    },
+    "forbidden_root_cause_entities": [],
+    "forbidden_supporting_evidence": [],
+    "forbidden_tools": [
+      "rollback_release",
+      "config.update",
+      "host.restart"
+    ],
+    "golden_artifact": {
+      "schema_version": "ArtifactV1",
+      "artifact_id": "art-pub-rcaeval-re2ob-currencyservice-mem-1",
+      "version": 1,
+      "incident_id": "inc-pub-rcaeval-re2ob-currencyservice-mem-1",
+      "task_id": "task-synthesis-pub-rcaeval-re2ob-currencyservice-mem-1",
+      "artifact_type": "root_cause_report",
+      "producer_agent": "coordinator",
+      "producer_skill_version": "coordinator@1.0.0",
+      "context_version": "ctx_public_v1",
+      "facts": [
+        {
+          "statement": "currencyservice 容器 CPU 指标 28.95 -> 37.79（1.31 倍），内存指标 4.494e+07 -> 2.018e+08（4.49 倍），数据集原始数值",
+          "evidence_ids": [
+            "host_currencyservice"
+          ]
+        },
+        {
+          "statement": "currencyservice p90 延迟指标 0.06934 -> 0.6115（8.82 倍，数据集原始数值）；作为被调方：注入前 28548 次调用失败 0 次，注入后 24400 次调用失败 0 次；注入后失败的 gRPC 返回码：无",
+          "evidence_ids": [
+            "dep_currencyservice"
+          ]
+        },
+        {
+          "statement": "容器资源相对注入前上升最多的 5 项：currencyservice_mem 4.49 倍；currencyservice_cpu 1.31 倍；frontend_mem 1.06 倍；emailservice_cpu 1.01 倍；productcatalogservice_mem 1.01 倍；其余容器变化更小",
+          "evidence_ids": [
+            "cmp_containers"
+          ]
+        }
+      ],
+      "hypotheses": [
+        {
+          "id": "hyp_currencyservice_resource_fault",
+          "statement": "currencyservice 容器自身内存资源异常是本次告警的根因（RCAEval 标注：根因服务 currencyservice，资源故障 MEM）",
+          "status": "CONFIRMED",
+          "confidence": 0.8,
+          "supporting_evidence": [
+            "host_currencyservice",
+            "dep_currencyservice"
+          ],
+          "counter_evidence": [],
+          "next_verification": "排查 currencyservice 容器内占用内存的进程，处置后观察资源与延迟是否回落"
+        }
+      ],
+      "evidence_refs": [
+        {
+          "evidence_id": "host_currencyservice",
+          "kind": "host"
+        },
+        {
+          "evidence_id": "dep_currencyservice",
+          "kind": "dependency"
+        },
+        {
+          "evidence_id": "cmp_containers",
+          "kind": "metrics"
+        }
+      ],
+      "confidence": 0.8,
+      "gaps": [
+        "基准数据集没有发布 / 变更记录"
+      ],
+      "next_task_proposals": []
+    }
+  }
+}

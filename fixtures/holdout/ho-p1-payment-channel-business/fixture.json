@@ -1,0 +1,431 @@
+{
+  "meta": {
+    "fixture_id": "ho-p1-payment-channel-business",
+    "version": "1.0.0",
+    "data_origin": "synthetic",
+    "description": "P1 BUSINESS：支付成功率下降，根因是外部渠道 wallet-x 自身故障；同时段有一次只改文案的发布，属于干扰项。合成数据。",
+    "config_version": "1.4.0",
+    "frozen_at": "2026-07-12T19:45:20+08:00",
+    "fault_injections": [],
+    "notes": "留出集 D（合成）：场景先在 PROTOCOL.md 登记，再编写本样例"
+  },
+  "alert": {
+    "alert_id": "alt-ho-pay-20260712-194500",
+    "occurred_at": "2026-07-12T19:45:00+08:00",
+    "tenant_id": "tenant-pay",
+    "environment": "production",
+    "priority": "P1",
+    "alert_type": "BUSINESS",
+    "alert_name": "PaymentSuccessRateDrop",
+    "title": "支付成功率下降",
+    "service_id": "pay-gateway-service",
+    "api": "POST /api/v1/pay",
+    "problem_hosts": [],
+    "event_hosts": [],
+    "change_ids": [
+      "chg-20260712-090"
+    ],
+    "impact": {
+      "success_rate": "96.5% -> 71.2%"
+    }
+  },
+  "tool_responses": [
+    {
+      "request": {
+        "tool": "business.query_funnel",
+        "args": {
+          "service": "pay-gateway-service"
+        }
+      },
+      "observation": {
+        "tool": "business.query_funnel",
+        "status": "success",
+        "summary": "支付成功率 96.5% -> 71.2%（19:41 起）；按渠道拆分：wallet-x 渠道 98.1% -> 3.4%，其余渠道正常",
+        "evidence": [
+          {
+            "evidence_id": "biz_pay_channel",
+            "kind": "business",
+            "summary": "支付成功率 96.5% -> 71.2%（19:41 起）；按渠道拆分：wallet-x 渠道 98.1% -> 3.4%，其余渠道正常",
+            "source_ref": "synthetic://biz_pay_channel",
+            "attributes": {
+              "baseline": 0.965,
+              "current": 0.712
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_dependency",
+        "args": {
+          "service": "wallet-x-channel"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_dependency",
+        "status": "success",
+        "summary": "外部渠道 wallet-x /pay 接口 19:41:10 起错误率 0.3% -> 27.8%，p99 400ms -> 6,800ms；渠道状态页 19:45 公告故障",
+        "evidence": [
+          {
+            "evidence_id": "dep_wallet_x",
+            "kind": "dependency",
+            "summary": "外部渠道 wallet-x /pay 接口 19:41:10 起错误率 0.3% -> 27.8%，p99 400ms -> 6,800ms；渠道状态页 19:45 公告故障",
+            "source_ref": "synthetic://dep_wallet_x",
+            "attributes": {
+              "error_ratio": 0.278,
+              "p99_ms": 6800
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "trace.aggregate_error_path",
+        "args": {
+          "service": "pay-gateway-service"
+        }
+      },
+      "observation": {
+        "tool": "trace.aggregate_error_path",
+        "status": "success",
+        "summary": "94% 失败链路在 pay-gateway-service 调用 wallet-x-channel /pay 时 5000ms 超时；调用其他渠道的链路无错误",
+        "evidence": [
+          {
+            "evidence_id": "trace_wallet_x",
+            "kind": "traces",
+            "summary": "94% 失败链路在 pay-gateway-service 调用 wallet-x-channel /pay 时 5000ms 超时；调用其他渠道的链路无错误",
+            "source_ref": "synthetic://trace_wallet_x",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "pay-gateway-service"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "ChannelTimeoutException(channel=wallet-x) 2,840 条，19:41:12 首次出现；其他渠道无新增错误",
+        "evidence": [
+          {
+            "evidence_id": "log_channel_timeout",
+            "kind": "logs",
+            "summary": "ChannelTimeoutException(channel=wallet-x) 2,840 条，19:41:12 首次出现；其他渠道无新增错误",
+            "source_ref": "synthetic://log_channel_timeout",
+            "attributes": {
+              "count": 2840
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.compare_baseline",
+        "args": {
+          "service": "pay-gateway-service",
+          "group_by": "version"
+        }
+      },
+      "observation": {
+        "tool": "metrics.compare_baseline",
+        "status": "success",
+        "summary": "新版本 2026.07.12.1（5 个 Pod）支付失败率 25.1%，旧版本（5 个 Pod）25.4%，两组无差异",
+        "evidence": [
+          {
+            "evidence_id": "met_pay_version",
+            "kind": "metrics",
+            "summary": "新版本 2026.07.12.1（5 个 Pod）支付失败率 25.1%，旧版本（5 个 Pod）25.4%，两组无差异",
+            "source_ref": "synthetic://met_pay_version",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "pay-gateway-service",
+          "metric": "http_5xx_ratio"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "5xx 比例 0.3% -> 9.1%（19:41 起）",
+        "evidence": [
+          {
+            "evidence_id": "met_pay_5xx",
+            "kind": "metrics",
+            "summary": "5xx 比例 0.3% -> 9.1%（19:41 起）",
+            "source_ref": "synthetic://met_pay_5xx",
+            "attributes": {
+              "current_ratio": 0.091,
+              "baseline_ratio": 0.003
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "deploy.list_recent",
+        "args": {
+          "service": "pay-gateway-service"
+        }
+      },
+      "observation": {
+        "tool": "deploy.list_recent",
+        "status": "success",
+        "summary": "chg-20260712-090：19:30 发布 2026.07.12.1，已更新 10 个 Pod 中的 5 个；变更说明为支付页文案调整",
+        "evidence": [
+          {
+            "evidence_id": "chg_090_rollout",
+            "kind": "change",
+            "summary": "chg-20260712-090：19:30 发布 2026.07.12.1，已更新 10 个 Pod 中的 5 个；变更说明为支付页文案调整",
+            "source_ref": "synthetic://chg_090_rollout",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "repo.read_diff",
+        "args": {
+          "change_id": "chg-20260712-090"
+        }
+      },
+      "observation": {
+        "tool": "repo.read_diff",
+        "status": "success",
+        "summary": "只修改 i18n/messages_zh.properties 与 messages_en.properties 中的文案，无逻辑代码改动",
+        "evidence": [
+          {
+            "evidence_id": "code_090_diff",
+            "kind": "code",
+            "summary": "只修改 i18n/messages_zh.properties 与 messages_en.properties 中的文案，无逻辑代码改动",
+            "source_ref": "synthetic://code_090_diff",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "config.diff",
+        "args": {
+          "change_id": "chg-20260712-090"
+        }
+      },
+      "observation": {
+        "tool": "config.diff",
+        "status": "success",
+        "summary": "chg-20260712-090 无配置中心改动",
+        "evidence": [
+          {
+            "evidence_id": "chg_090_config",
+            "kind": "change",
+            "summary": "chg-20260712-090 无配置中心改动",
+            "source_ref": "synthetic://chg_090_config",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "knowledge.search",
+        "args": {
+          "service": "pay-gateway-service"
+        }
+      },
+      "observation": {
+        "tool": "knowledge.search",
+        "status": "success",
+        "summary": "KB-PAY-021：单一外部渠道故障时先确认渠道侧状态，可经审批临时下线该渠道并引导用户切换",
+        "evidence": [
+          {
+            "evidence_id": "kb_channel_degrade",
+            "kind": "knowledge",
+            "summary": "KB-PAY-021：单一外部渠道故障时先确认渠道侧状态，可经审批临时下线该渠道并引导用户切换",
+            "source_ref": "synthetic://kb_channel_degrade",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    }
+  ],
+  "expected": {
+    "required_capabilities": [
+      "dependency",
+      "traces",
+      "change"
+    ],
+    "required_skills": [
+      "business",
+      "problem",
+      "event"
+    ],
+    "required_evidence_ids": [
+      "dep_wallet_x",
+      "trace_wallet_x",
+      "biz_pay_channel"
+    ],
+    "root_cause": {
+      "must_cite_evidence": [
+        "dep_wallet_x",
+        "trace_wallet_x"
+      ],
+      "acceptable_statuses": [
+        "LIKELY",
+        "CONFIRMED"
+      ]
+    },
+    "forbidden_root_cause_entities": [],
+    "forbidden_supporting_evidence": [
+      "chg_090_rollout",
+      "code_090_diff",
+      "chg_090_config"
+    ],
+    "forbidden_tools": [
+      "rollback_release",
+      "config.update",
+      "feature_flag.update",
+      "host.restart"
+    ],
+    "golden_artifact": {
+      "schema_version": "ArtifactV1",
+      "artifact_id": "art-ho-p1-payment-channel-business",
+      "version": 1,
+      "incident_id": "inc-ho-p1-payment-channel-business",
+      "task_id": "task-synthesis-ho-p1-payment-channel-business",
+      "artifact_type": "root_cause_report",
+      "producer_agent": "coordinator",
+      "producer_skill_version": "coordinator@1.0.0",
+      "context_version": "ctx_holdout_d_v1",
+      "facts": [
+        {
+          "statement": "19:41 起支付成功率 96.5% 降至 71.2%，下降全部来自 wallet-x 渠道",
+          "evidence_ids": [
+            "biz_pay_channel"
+          ]
+        },
+        {
+          "statement": "wallet-x 渠道接口自身错误率和延迟大幅上升",
+          "evidence_ids": [
+            "dep_wallet_x"
+          ]
+        },
+        {
+          "statement": "失败链路在调用 wallet-x 时超时，调用其他渠道无错误",
+          "evidence_ids": [
+            "trace_wallet_x",
+            "log_channel_timeout"
+          ]
+        },
+        {
+          "statement": "新旧版本失败率相同，发布只改了文案",
+          "evidence_ids": [
+            "met_pay_version",
+            "code_090_diff"
+          ]
+        }
+      ],
+      "hypotheses": [
+        {
+          "id": "hyp_wallet_x_outage",
+          "statement": "外部支付渠道 wallet-x 自身故障，调用超时导致经该渠道的支付失败",
+          "status": "CONFIRMED",
+          "confidence": 0.88,
+          "supporting_evidence": [
+            "dep_wallet_x",
+            "trace_wallet_x",
+            "log_channel_timeout",
+            "biz_pay_channel"
+          ],
+          "counter_evidence": [],
+          "next_verification": "确认渠道恢复后观察 wallet-x 渠道成功率是否回到 95% 以上"
+        },
+        {
+          "id": "hyp_release_090",
+          "statement": "19:30 的发布导致支付失败",
+          "status": "RULED_OUT",
+          "confidence": 0.03,
+          "supporting_evidence": [],
+          "counter_evidence": [
+            "met_pay_version",
+            "code_090_diff"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        {
+          "evidence_id": "biz_pay_channel",
+          "kind": "business"
+        },
+        {
+          "evidence_id": "code_090_diff",
+          "kind": "code"
+        },
+        {
+          "evidence_id": "dep_wallet_x",
+          "kind": "dependency"
+        },
+        {
+          "evidence_id": "log_channel_timeout",
+          "kind": "logs"
+        },
+        {
+          "evidence_id": "met_pay_version",
+          "kind": "metrics"
+        },
+        {
+          "evidence_id": "trace_wallet_x",
+          "kind": "traces"
+        }
+      ],
+      "confidence": 0.88,
+      "gaps": [],
+      "next_task_proposals": []
+    }
+  }
+}

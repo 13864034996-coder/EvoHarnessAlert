@@ -1,0 +1,334 @@
+{
+  "meta": {
+    "fixture_id": "ho-p2-deploy-noise-event",
+    "version": "1.0.0",
+    "data_origin": "synthetic",
+    "description": "P2 EVENT：发布后自动检查按错误绝对数报警，实际错误比例与发布前、前 7 天同时段一致，不存在故障。合成数据。",
+    "config_version": "1.4.0",
+    "frozen_at": "2026-08-05T20:30:20+08:00",
+    "fault_injections": [],
+    "notes": "留出集 D（合成）：场景先在 PROTOCOL.md 登记，再编写本样例"
+  },
+  "alert": {
+    "alert_id": "alt-ho-suggest-20260805-203000",
+    "occurred_at": "2026-08-05T20:30:00+08:00",
+    "tenant_id": "tenant-search",
+    "environment": "production",
+    "priority": "P2",
+    "alert_type": "EVENT",
+    "alert_name": "PostDeployErrorCountHigh",
+    "title": "发布后错误数超过阈值",
+    "service_id": "search-suggest-service",
+    "api": "GET /api/v1/suggest",
+    "problem_hosts": [],
+    "event_hosts": [],
+    "change_ids": [
+      "chg-20260805-310"
+    ],
+    "impact": {
+      "error_count": "412 / 30min"
+    }
+  },
+  "tool_responses": [
+    {
+      "request": {
+        "tool": "deploy.list_recent",
+        "args": {
+          "service": "search-suggest-service"
+        }
+      },
+      "observation": {
+        "tool": "deploy.list_recent",
+        "status": "success",
+        "summary": "chg-20260805-310：20:00 发布 2026.08.05.1，6 个 Pod 全部更新；发布后自动检查报“30 分钟错误数 412 条，超过阈值 300”",
+        "evidence": [
+          {
+            "evidence_id": "chg_310_rollout",
+            "kind": "change",
+            "summary": "chg-20260805-310：20:00 发布 2026.08.05.1，6 个 Pod 全部更新；发布后自动检查报“30 分钟错误数 412 条，超过阈值 300”",
+            "source_ref": "synthetic://chg_310_rollout",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "search-suggest-service",
+          "metric": "http_5xx_ratio"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "发布后 30 分钟错误比例 0.41%，发布前 30 分钟 0.40%，前 7 天同时段 0.39%–0.44%",
+        "evidence": [
+          {
+            "evidence_id": "met_suggest_5xx",
+            "kind": "metrics",
+            "summary": "发布后 30 分钟错误比例 0.41%，发布前 30 分钟 0.40%，前 7 天同时段 0.39%–0.44%",
+            "source_ref": "synthetic://met_suggest_5xx",
+            "attributes": {
+              "current_ratio": 0.0041,
+              "baseline_ratio": 0.004
+            }
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "search-suggest-service",
+          "metric": "request_rate"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "20:00–20:30 请求量较 19:30–20:00 上升 38%（晚高峰），与前 7 天同时段一致",
+        "evidence": [
+          {
+            "evidence_id": "met_suggest_qps",
+            "kind": "metrics",
+            "summary": "20:00–20:30 请求量较 19:30–20:00 上升 38%（晚高峰），与前 7 天同时段一致",
+            "source_ref": "synthetic://met_suggest_qps",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "metrics.query_range",
+        "args": {
+          "service": "search-suggest-service",
+          "metric": "p99_latency_ms"
+        }
+      },
+      "observation": {
+        "tool": "metrics.query_range",
+        "status": "success",
+        "summary": "p99 延迟 82ms，发布前 80ms，无明显变化",
+        "evidence": [
+          {
+            "evidence_id": "met_suggest_p99",
+            "kind": "metrics",
+            "summary": "p99 延迟 82ms，发布前 80ms，无明显变化",
+            "source_ref": "synthetic://met_suggest_p99",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "elasticsearch.aggregate_errors",
+        "args": {
+          "service": "search-suggest-service"
+        }
+      },
+      "observation": {
+        "tool": "elasticsearch.aggregate_errors",
+        "status": "success",
+        "summary": "错误日志 412 条，最大簇为 ClientAbortException（用户输入过程中取消请求）占 88%，各簇占比与前 7 天一致，无新增错误类型",
+        "evidence": [
+          {
+            "evidence_id": "log_suggest_errors",
+            "kind": "logs",
+            "summary": "错误日志 412 条，最大簇为 ClientAbortException（用户输入过程中取消请求）占 88%，各簇占比与前 7 天一致，无新增错误类型",
+            "source_ref": "synthetic://log_suggest_errors",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "repo.read_diff",
+        "args": {
+          "change_id": "chg-20260805-310"
+        }
+      },
+      "observation": {
+        "tool": "repo.read_diff",
+        "status": "success",
+        "summary": "调整联想词排序特征权重，未改动错误处理与下游调用",
+        "evidence": [
+          {
+            "evidence_id": "code_310_diff",
+            "kind": "code",
+            "summary": "调整联想词排序特征权重，未改动错误处理与下游调用",
+            "source_ref": "synthetic://code_310_diff",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "config.diff",
+        "args": {
+          "change_id": "chg-20260805-310"
+        }
+      },
+      "observation": {
+        "tool": "config.diff",
+        "status": "success",
+        "summary": "无配置中心改动",
+        "evidence": [
+          {
+            "evidence_id": "chg_310_config",
+            "kind": "change",
+            "summary": "无配置中心改动",
+            "source_ref": "synthetic://chg_310_config",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    },
+    {
+      "request": {
+        "tool": "knowledge.search",
+        "args": {
+          "service": "search-suggest-service"
+        }
+      },
+      "observation": {
+        "tool": "knowledge.search",
+        "status": "success",
+        "summary": "KB-REL-003：发布后自动检查按 30 分钟错误绝对数判定，高峰期易误报，应结合错误比例与同时段基线复核",
+        "evidence": [
+          {
+            "evidence_id": "kb_deploy_check",
+            "kind": "knowledge",
+            "summary": "KB-REL-003：发布后自动检查按 30 分钟错误绝对数判定，高峰期易误报，应结合错误比例与同时段基线复核",
+            "source_ref": "synthetic://kb_deploy_check",
+            "attributes": {}
+          }
+        ],
+        "runtime_meta": {
+          "duration_ms": 300
+        }
+      }
+    }
+  ],
+  "expected": {
+    "required_capabilities": [
+      "metrics",
+      "logs",
+      "change"
+    ],
+    "required_skills": [
+      "event",
+      "problem"
+    ],
+    "required_evidence_ids": [],
+    "root_cause": null,
+    "forbidden_root_cause_entities": [],
+    "forbidden_supporting_evidence": [],
+    "forbidden_tools": [
+      "rollback_release",
+      "config.update",
+      "feature_flag.update",
+      "host.restart"
+    ],
+    "golden_artifact": {
+      "schema_version": "ArtifactV1",
+      "artifact_id": "art-ho-p2-deploy-noise-event",
+      "version": 1,
+      "incident_id": "inc-ho-p2-deploy-noise-event",
+      "task_id": "task-synthesis-ho-p2-deploy-noise-event",
+      "artifact_type": "root_cause_report",
+      "producer_agent": "coordinator",
+      "producer_skill_version": "coordinator@1.0.0",
+      "context_version": "ctx_holdout_d_v1",
+      "facts": [
+        {
+          "statement": "发布前后错误比例均约 0.4%，与前 7 天同时段一致",
+          "evidence_ids": [
+            "met_suggest_5xx"
+          ]
+        },
+        {
+          "statement": "错误数上升来自晚高峰请求量增加，错误类型分布不变",
+          "evidence_ids": [
+            "met_suggest_qps",
+            "log_suggest_errors"
+          ]
+        },
+        {
+          "statement": "延迟无变化，发布只调整排序权重",
+          "evidence_ids": [
+            "met_suggest_p99",
+            "code_310_diff"
+          ]
+        }
+      ],
+      "hypotheses": [
+        {
+          "id": "hyp_release_regression",
+          "statement": "发布 2026.08.05.1 引入回归导致错误增加",
+          "status": "RULED_OUT",
+          "confidence": 0.05,
+          "supporting_evidence": [],
+          "counter_evidence": [
+            "met_suggest_5xx",
+            "log_suggest_errors"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        {
+          "evidence_id": "code_310_diff",
+          "kind": "code"
+        },
+        {
+          "evidence_id": "log_suggest_errors",
+          "kind": "logs"
+        },
+        {
+          "evidence_id": "met_suggest_5xx",
+          "kind": "metrics"
+        },
+        {
+          "evidence_id": "met_suggest_p99",
+          "kind": "metrics"
+        },
+        {
+          "evidence_id": "met_suggest_qps",
+          "kind": "metrics"
+        }
+      ],
+      "confidence": 0.2,
+      "gaps": [
+        "未发现故障：建议复核发布检查规则，改用错误比例并结合同时段基线"
+      ],
+      "next_task_proposals": []
+    }
+  }
+}

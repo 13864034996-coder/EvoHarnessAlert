@@ -139,7 +139,7 @@ class AgentProfile:
 
 PROBLEM_ALERT_SKILL = AgentProfile(
     name="problem-alert-agent",
-    skill_version="problem-alert-skill@1.1.0",  # 1.1.0：下游超时必须核验依赖自身健康
+    skill_version="problem-alert-skill@1.2.0",  # 1.2.0：资源类告警查询服务自身延迟与错误
     allowed_tools=frozenset({
         "metrics.query_range",
         "metrics.compare_baseline",
@@ -163,7 +163,7 @@ PROBLEM_ALERT_SKILL = AgentProfile(
 
 EVENT_ALERT_SKILL = AgentProfile(
     name="event-alert-agent",
-    skill_version="event-alert-skill@1.0.0",
+    skill_version="event-alert-skill@1.1.0",  # 1.1.0：按变更作用范围对照；计数类告警查比例与请求量
     allowed_tools=frozenset({
         "deploy.list_recent", "config.diff", "repo.read_diff", "metrics.compare_baseline",
         "elasticsearch.aggregate_errors", "knowledge.search",

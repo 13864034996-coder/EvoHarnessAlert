@@ -100,11 +100,19 @@ class SkillRegistry:
         if path is not None and path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
             self.versions = {v["version"]: SkillVersion.model_validate(v) for v in data["versions"]}
-        for skill, profile in SKILL_PROFILES.items():  # 代码里的版本作为初始激活版本
-            if not any(v.skill is skill for v in self.versions.values()):
-                self.versions[profile.skill_version] = SkillVersion(
-                    skill=skill, version=profile.skill_version, parent=None, prompt=SKILL_PROMPTS[skill],
-                    status=VersionStatus.ACTIVE, history=(HistoryEvent(at=clock(), actor="seed", action="seed"),))
+        for skill, profile in SKILL_PROFILES.items():  # 代码里的版本作为激活版本；代码发布了新版本时同步过来
+            if profile.skill_version in self.versions:
+                continue
+            previous = next((v for v in self.versions.values() if v.skill is skill and v.status is VersionStatus.ACTIVE), None)
+            if previous is not None:
+                self.versions[previous.version] = previous.model_copy(update={
+                    "status": VersionStatus.RETIRED, "history": (*previous.history, HistoryEvent(
+                        at=clock(), actor="code-release", action="retire", detail=f"代码发布 {profile.skill_version}"))})
+            self.versions[profile.skill_version] = SkillVersion(
+                skill=skill, version=profile.skill_version, parent=previous.version if previous else None,
+                prompt=SKILL_PROMPTS[skill], status=VersionStatus.ACTIVE,
+                history=(HistoryEvent(at=clock(), actor="code-release" if previous else "seed",
+                                      action="code_release" if previous else "seed"),))
         for v in self.versions.values():
             self._register(v)
 

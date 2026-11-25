@@ -474,3 +474,14 @@ def test_repair_reply_also_gets_the_bracket_fix():
 def test_synthesis_prompt_requires_complete_root_cause_citations():
     synthesis = system_prompt(COORDINATOR, TaskKind.SYNTHESIS)
     assert "每一类独立证据" in synthesis and "counter_evidence" in synthesis
+
+
+def test_hypothesis_contract_separates_localization_from_mechanism():
+    # 留出集 C / 开发集 RE2-OB：定位到唯一容器却只标 HYPOTHESIS
+    assert "区分“定位”和“机理”" in ARTIFACT_CONTRACT
+
+
+def test_event_skill_checks_ratio_and_volume_for_count_based_alerts():
+    from app.orchestration.tools import EVENT_ALERT_SKILL
+    prompt = system_prompt(EVENT_ALERT_SKILL, TaskKind.SKILL)
+    assert "request_rate" in prompt and "作用范围" in prompt

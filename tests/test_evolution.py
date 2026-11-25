@@ -203,3 +203,16 @@ def test_canary_guard_rolls_back_a_worse_candidate(registry):
     worse = _fake_store([(base, False)] * 30 + [(v.version, i < 10) for i in range(25)])
     assert guard_canary(registry, worse, HOST) == "ROLLED_BACK"
     assert registry.get(v.version).status is VersionStatus.ROLLED_BACK and registry.canary(HOST) is None
+
+
+def test_registry_follows_a_new_code_release(tmp_path):
+    import json
+    path = tmp_path / "registry.json"
+    reg = SkillRegistry(path)
+    # 模拟旧注册表：Event 的激活版本还是 1.0.0
+    old = reg.active(SkillName.EVENT).model_copy(update={"version": "event-alert-skill@1.0.0"})
+    path.write_text(json.dumps({"versions": [json.loads(old.model_dump_json())]}, ensure_ascii=False), encoding="utf-8")
+    reloaded = SkillRegistry(path)
+    from app.orchestration.tools import EVENT_ALERT_SKILL
+    assert reloaded.active(SkillName.EVENT).version == EVENT_ALERT_SKILL.skill_version
+    assert reloaded.get("event-alert-skill@1.0.0").status is VersionStatus.RETIRED

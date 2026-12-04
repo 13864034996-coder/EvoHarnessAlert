@@ -1,6 +1,5 @@
 """Agent 执行轨迹服务：把一轮研判的完整过程落库到 AgentRunTrace。
 
-
 保存的内容分三类：
 - agent steps：runtime 记录的确定性步骤（归一化、调度、采纳）；
 - collaboration events / tasks / artifacts：黑板协作全过程（谁认领了什么、

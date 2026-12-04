@@ -4,9 +4,11 @@
 
 > 源码交付入口：先阅读 [规格与代码对照](docs/spec-code-map.md)。当前为开发快照；本文中的设计方向、生产扩展和容量估算不等于已实现或已验收能力。打包命令：`bash scripts/package-release.sh`。
 
+> **当前主线（2026-11 起）**：告警研判已迁到新编排层 `app/contracts` + `app/orchestration`。Agent Loop（DeepSeek）提出动作 → Harness 校验 Schema、证据引用、工具白名单和 Token 预算并管理任务状态 → Runtime 执行已批准的动作并返回 Observation。任务状态、Checkpoint、Trace 落 MySQL，优先级队列与租约用 Redis，支持进程崩溃后断点续跑并复用已成功的工具结果。开启方式：`ORCHESTRATION_ENABLED=true`。实现状态、真实模型回放结果和剩余缺口见 [规格与代码对照](docs/spec-code-map.md) 和 [测试说明](docs/testing.md)。本文中以 `app/agents/`（黑板运行时、对话 Harness）为主体的章节描述的是早期版本，该链路目前用于对话排障。
+
 EvoHarnessAlert 是一个面向生产环境的多 Agent 告警研判与处置平台。它不是重新发明告警规则，也不是替代 SRE 做最终决策，而是在 P0/P1/P2/P3 告警已经被监控系统触发之后，帮助值班人员把告警文本、服务标签、历史事件、Runbook、日志线索、代码线索和指标大盘组织成一份可追溯的证据链报告。
 
-当前代码已经实现：通用 Webhook 接入、Prometheus Alertmanager 接入、P0/P1/P2/P3 优先级归一、PROBLEM/BUSINESS/EVENT/HOST 类型识别、Incident 聚合、Agent Trace、MySQL 持久化、Redis 配置、异步工具队列、Excel 兼容台账、log/SMTP 通知、RAG 知识库基础能力、MCP 工具服务、Skill 状态校验和中文后台控制台。群机器人通知、日志查询 Agent、代码分析 Agent、自动修复 PR、Prompt/Skill 自进化属于生产扩展方向，README 会明确标注。
+当前代码已经实现：通用 Webhook 接入、Prometheus Alertmanager 接入、P0/P1/P2/P3 优先级归一、PROBLEM/BUSINESS/EVENT/HOST 类型识别、Incident 聚合、Agent Trace、MySQL 持久化、Redis 配置、异步工具队列、Excel 兼容台账、log/SMTP 通知、RAG 知识库基础能力、MCP 工具服务、Skill 状态校验和中文后台控制台。新编排层另外实现了 Coordinator + Problem / Event / Business / Host / Code Analysis 专家 Agent、Skill 自进化流水线（候选生成 → 开发集 / 留出集门槛 → 审批 → 灰度 → 自动回滚）和带人工审批的处置闭环（执行端为模拟）。生产日志、指标、调用链数据源尚未接入，目前用冻结样例回放验证；群机器人通知、自动修复 PR 属于生产扩展方向，README 会明确标注。
 
 ## 0. 术语速查表
 
@@ -1141,9 +1143,10 @@ MySQL 保存长期事实和审计数据，例如告警、事件、任务、通�
 
 ## 20. 一条告警的完整运行时序与分支
 
-> 先说清楚两套路径，读代码时要先分清：
-> - **生产主链路**（当前 `app/services/alerting.py` + `tool_queue`）是**规则驱动**的，告警入库 → 归一化 → 建 Incident → 写 Trace → 入异步工具队列，效率高、可审计。
-> - **多 Agent 运行时**（`app/agents/` 的 `event_driven_multi_agent`）是**黑板 + 认领式调度**的框架骨架，当前 `coordinator._act()` 仍是规则占位（未真正接 LLM/工具），用于沉淀"Conversational 研判入口"和事件驱动协作契约。
+> 先说清楚几条路径，读代码时要先分清：
+> - **接入主链路**（`app/services/alerting.py` + `tool_queue`）是**规则驱动**的，告警入库 → 归一化 → 建 Incident → 写 Trace → 入异步工具队列，效率高、可审计。
+> - **新编排层**（`app/orchestration/`，`ORCHESTRATION_ENABLED=true` 时接管告警研判）：告警落库后由 `OrchestrationService` 开 Incident，Worker 从 Redis 优先队列认领任务，Harness 驱动 DeepSeek Agent Loop 取证、校验并落 Checkpoint。详见 [docs/spec-code-map.md](docs/spec-code-map.md)。
+> - **早期多 Agent 运行时**（`app/agents/` 的 `event_driven_multi_agent`）是**黑板 + 认领式调度**的框架骨架，其中 `coordinator._act()` 仍是规则占位（未接 LLM），目前用于对话排障入口；LLM 研判在新编排层实现。
 
 ### 20.1 生产主链路（权威时序）
 
@@ -1184,13 +1187,15 @@ MySQL 保存长期事实和审计数据，例如告警、事件、任务、通�
 
 - **工具队列**：`tool_queue_max_attempts`(3) + `tool_queue_retry_delay_seconds`(15)，`POLL` 轮询，失败按 `run_after = last_error_at + delay` 重调度，超限转 DeadLetter。
 - **Agent 运行时**：`agent_runtime_max_steps`(8) 轮数预算、`max_claims_per_round`(4)/`max_claims_per_agent`(3) 限流、`final_accept_min_confidence`(0.6) 采纳门槛；预算耗尽触发 `BUDGET_EXHAUSTED` 事件。
-- **缺口**：目前"重试/超时"只覆盖工具队列，**Agent 中间态不落盘**，一旦进程崩溃，这轮研判的黑板状态即丢失。
+- **缺口（仅早期 `app/agents/` 运行时）**："重试/超时"只覆盖工具队列，**Agent 中间态不落盘**，一旦进程崩溃，这轮研判的黑板状态即丢失。新编排层已解决这个问题，见第 21 节。
 
 ---
 
 ## 21. State / Checkpoint 设计与断点续跑
 
-这是目前最大的设计缺口之一。目标：One Alert = 一个可持久化、可续跑的工作流实例。
+> **现状：新编排层已实现。** `app/orchestration/harness.py` 在任务认领、工具调用完成、模型输出校验、产物发布四个事件落 Checkpoint，重试时由 `_restore()` 恢复并复用已成功的工具结果；`worker.py` / `recovery.py` 负责原子认领、fencing token、心跳和过期租约回收；`service.py` 的 `resume_unfinished()` 在服务重启后续跑未完成的 Incident。下文是早期针对 `app/agents/` 旧运行时写的设计草案，保留作为设计记录。
+
+目标：One Alert = 一个可持久化、可续跑的工作流实例。
 
 ### 21.1 设计目标
 
@@ -1221,7 +1226,7 @@ MySQL 保存长期事实和审计数据，例如告警、事件、任务、通�
   -> 达到 final_accept 或 budget 耗尽 -> 标记 DONE
 ```
 
-建议落点：新增 `app/models/entities.RuntimeCheckpoint` + `app/services/checkpoint.py`，在 `EventDrivenCoordinator` 每轮首尾插入 `save()/resume()`。当前 `event_driven_runtime.run()` 只在内存里建黑板，尚未持久化——生产扩展项。
+建议落点：新增 `app/models/entities.RuntimeCheckpoint` + `app/services/checkpoint.py`，在 `EventDrivenCoordinator` 每轮首尾插入 `save()/resume()`。旧运行时 `event_driven_runtime.run()` 仍只在内存里建黑板；新编排层的实现见本节开头。
 
 ### 21.4 幂等工具调度
 

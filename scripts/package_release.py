@@ -20,7 +20,7 @@ DIRECTORIES = {
     "examples": {".json", ".md"},
 }
 FILES = (
-    "README.md", "DELIVERY.md", "requirements.txt", "Dockerfile",
+    "README.md", "requirements.txt", "Dockerfile",
     "docker-compose.yml", ".env.example", ".gitignore", ".dockerignore",
     ".github/workflows/test.yml", "data/alert-sample-dataset.json",
 )

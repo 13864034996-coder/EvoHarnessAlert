@@ -1,8 +1,8 @@
 # EvoHarnessAlert 运维告警 Agent 平台
 
-简历参考：[项目背景、技术栈与 50 条可组合亮点](docs/resume-bullets.md)，含后端、Agent、RAG、全栈和测试岗位的 4～5 条组合示例。界面与样本：[中文工作台及回放数据](docs/frontend-dataset.md)。
+界面与样本：[中文工作台及回放数据](docs/frontend-dataset.md)。
 
-> 源码交付入口：先阅读 [交付说明](DELIVERY.md) 和 [规格与代码对照](docs/spec-code-map.md)。当前为开发快照；本文中的设计方向、生产扩展和容量估算不等于已实现或已验收能力。打包命令：`bash scripts/package-release.sh`。
+> 源码交付入口：先阅读 [规格与代码对照](docs/spec-code-map.md)。当前为开发快照；本文中的设计方向、生产扩展和容量估算不等于已实现或已验收能力。打包命令：`bash scripts/package-release.sh`。
 
 EvoHarnessAlert 是一个面向生产环境的多 Agent 告警研判与处置平台。它不是重新发明告警规则，也不是替代 SRE 做最终决策，而是在 P0/P1/P2/P3 告警已经被监控系统触发之后，帮助值班人员把告警文本、服务标签、历史事件、Runbook、日志线索、代码线索和指标大盘组织成一份可追溯的证据链报告。
 

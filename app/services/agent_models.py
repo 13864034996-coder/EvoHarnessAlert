@@ -41,7 +41,7 @@ class AgentModelProfile:
     provider: str      # mock / ollama / openai
     model: str         # 模型名，如 kimi-k2、qwen2.5:7b
     temperature: float # 采样温度：越低越确定，安全审查建议 0
-    max_tokens: int    # 最大输出长度
+    max_tokens: int
 
 
 class AgentModelRegistry:

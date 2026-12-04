@@ -43,8 +43,8 @@ class AlertAgentOutcome:
     severity: str                         # 规则归一的告警级别（P0-P3）
     assessment: dict | None               # 最终研判结论（summary/impact/...）
     response_messages: list[AiMessage]    # 面向用户的回复消息列表
-    agent_steps: list[AgentStep]          # 确定性执行步骤
-    retrieved_knowledge: list[SearchResult]  # RAG 检索证据
+    agent_steps: list[AgentStep]
+    retrieved_knowledge: list[SearchResult]
     trace_id: int | None                  # 执行轨迹 ID（可回放）
 
 

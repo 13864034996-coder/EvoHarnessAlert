@@ -20,16 +20,16 @@
 
 from __future__ import annotations
 
-import argparse          # 命令行参数解析（--suite / --json）
-import base64            # 生成 HTTP Basic 认证令牌
-import json              # JSON 序列化（报告输出）
-import os                # 读写环境变量（切换 sqlite / mock 模式）
-import sys               # 程序退出码
-import traceback         # 打印异常堆栈，方便定位失败原因
-from dataclasses import dataclass, field          # 快速定义"只存数据"的类
-from datetime import datetime                     # 报告时间戳
-from pathlib import Path                          # 面向对象的路径操作
-from typing import Any, Callable                  # 类型注解
+import argparse
+import base64
+import json
+import os
+import sys
+import traceback
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable
 
 
 # ---------------------------------------------------------------- 基础结构
@@ -43,16 +43,16 @@ class CheckResult:
     """一个检查套件的执行结果。"""
 
     name: str                                          # 套件名称，如 "告警接入与路由 Harness"
-    passed: bool                                       # 是否通过
-    details: dict = field(default_factory=dict)        # 通过时的明细数据
-    failures: list[str] = field(default_factory=list)  # 失败时的原因列表
+    passed: bool
+    details: dict = field(default_factory=dict)
+    failures: list[str] = field(default_factory=list)
 
 
 @dataclass
 class HarnessContext:
     """整套检查共享的运行上下文：项目根目录、输出目录、配置、数据库模块。"""
 
-    root: Path          # 项目根目录
+    root: Path
     target_dir: Path    # 输出目录（报告、临时 Excel 都放这里）
     settings: Any       # 全局配置对象（get_settings() 的结果）
     database: Any       # app.core.database 模块（engine / SessionLocal / Base）
@@ -146,7 +146,7 @@ def build_context() -> HarnessContext:
     get_settings.cache_clear()  # 清掉旧配置缓存，让新环境变量生效
     settings = get_settings()
     if getattr(database, "engine", None) is not None:
-        database.engine.dispose()  # 释放旧连接池
+        database.engine.dispose()
     database.engine = create_engine(settings.database_url, connect_args={"check_same_thread": False}, pool_pre_ping=True)
     database.SessionLocal = sessionmaker(bind=database.engine, autoflush=False, autocommit=False)
     return HarnessContext(
@@ -507,7 +507,7 @@ def run_tool_queue_harness(context: HarnessContext) -> dict:
 
         # ---- 工具编排层幂等：同一告警重复写台账 -> 复用同一条记录 ----
         tools = ToolOrchestrationService(db, context.settings)
-        alert = db.get(type(result.alert), alert_id)  # 重新取一份告警实体
+        alert = db.get(type(result.alert), alert_id)
         first_record = tools.write_ledger(alert)
         second_record = tools.write_ledger(alert)
         expect(first_record.status == ToolStatus.SUCCESS.value, "台账写入状态异常")

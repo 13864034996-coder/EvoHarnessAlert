@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import json  # JSON 编解码
+import json
 import logging
 import re
-from typing import Iterable  # 可迭代对象
+from typing import Iterable
 
-import httpx  # HTTP 客户端
+import httpx
 
-from app.core.config import Settings  # 全局配置
-from app.schemas.dtos import AiMessage  # 对话消息 DTO
+from app.core.config import Settings
+from app.schemas.dtos import AiMessage
 
 logger = logging.getLogger(__name__)
 
@@ -120,9 +120,9 @@ class AiClient:
     def __init__(self, settings: Settings): self.settings = settings
     def complete(self, messages: list[AiMessage]) -> str:
         provider = self.settings.ai_provider.lower()  # 取 provider 并转小写
-        if provider == "ollama": return self._ollama(messages)  # 本地 Ollama
+        if provider == "ollama": return self._ollama(messages)
         if provider == "openai": return self._openai(messages)  # 远程 OpenAI 兼容
-        return self._mock(messages)  # 测试用 mock
+        return self._mock(messages)
     async def stream(self, messages: list[AiMessage]):
         # 流式输出：对完整回复按 chunk 切分后逐个产出
         for chunk in split_text(self.complete(messages), 24): yield chunk

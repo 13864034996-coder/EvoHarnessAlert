@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from app.models.entities import AgentRunTrace, AlertEvent, DeadLetterRecord, Incident, IncidentNote, LedgerRecord, NotificationRecord, ToolAuditRecord, ToolJob  # 实体类
-from app.schemas.dtos import AgentRunTraceResponse, AlertEventResponse, DeadLetterResponse, IncidentNoteResponse, IncidentResponse, ToolAuditResponse, ToolJobResponse, ToolRecordResponse  # 响应 DTO
-from app.services.alerting import loads  # JSON 解析工具
+from app.models.entities import AgentRunTrace, AlertEvent, DeadLetterRecord, Incident, IncidentNote, LedgerRecord, NotificationRecord, ToolAuditRecord, ToolJob
+from app.schemas.dtos import AgentRunTraceResponse, AlertEventResponse, DeadLetterResponse, IncidentNoteResponse, IncidentResponse, ToolAuditResponse, ToolJobResponse, ToolRecordResponse
+from app.services.alerting import loads
 
 
 class ReportService:
     # 报表查询服务：把数据库记录转成前端可读的响应 DTO
     def __init__(self, db):
-        self.db = db  # 数据库会话
+        self.db = db
 
     def alerts(self) -> list[AlertEventResponse]:
         # 查询最近 200 条告警（按创建时间倒序）

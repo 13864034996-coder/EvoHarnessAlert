@@ -29,7 +29,6 @@ def evaluate() -> dict:
     9. 返回评估结果。
     """
 
-    # 获取系统配置。
     settings = get_settings()
     dataset_path = Path(settings.rag_eval_dataset)
     dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
@@ -47,7 +46,6 @@ def evaluate() -> dict:
             mode="mock_knowledge",
         )
 
-    # 确保数据库表结构已经创建。
     try:
         create_schema()
     except SQLAlchemyError as exc:
@@ -56,15 +54,11 @@ def evaluate() -> dict:
             "可以设置 RAG_EVAL_MOCK_KNOWLEDGE=true 后运行。"
         ) from exc
 
-    # 创建数据库 Session。
     db = SessionLocal()
 
     try:
-        # 初始化评估所需的基础知识数据。
-        # 例如预置知识文档、Runbook、FAQ 等。
         seed_data(db)
 
-        # 创建知识检索服务。
         service = KnowledgeService(
             db,
             settings,
@@ -74,9 +68,6 @@ def evaluate() -> dict:
         return evaluate_cases(service, cases, settings.knowledge_top_k, settings.rag_eval_dataset, settings.rag_eval_output, mode="mysql_knowledge")
 
     finally:
-        # 无论评估成功还是发生异常，
-        # 都确保数据库 Session 被关闭，
-        # 防止连接泄漏。
         db.close()
 
 
@@ -143,19 +134,13 @@ def evaluate_case(
         单个 Case 的评估结果。
     """
 
-    # 使用 KnowledgeService 执行知识检索。
-    #
-    # retrieved 通常是按照相关性分数
-    # 从高到低排列的知识 Chunk。
+    # 结果按相关度从高到低排列
     retrieved = service.retrieve(
                 case["query"],
         top_k,
     )
 
-    # 获取期望命中的知识来源。
-    #
-    # 全部转换成小写，
-    # 避免因为大小写不同导致匹配失败。
+    # 统一小写，避免大小写差异导致匹配失败
     expected_sources = {
         source.lower()
         for source in [
@@ -164,32 +149,20 @@ def evaluate_case(
         ]
     }
 
-    # 获取期望出现的关键词。
-    #
-    # 同样统一转换成小写。
     expected_terms = expected_terms_for_case(case)
 
-    # 保存 Top-K 检索结果的详细评估信息。
     items = []
 
-    # 第一个相关结果的排名。
-    #
-    # 0 表示目前还没有找到相关结果。
+    # 0 表示尚未命中
     first_rank = 0
 
-    # Top-K 中相关结果数量。
     relevant_count = 0
     relevant_sources = set()
 
-    # 遍历召回结果。
-    #
-    # start=1：
-    # 排名从 1 开始，而不是 Python 默认的 0。
     for index, item in enumerate(
         retrieved,
         start=1,
     ):
-        # 判断当前知识 Chunk 是否与测试 Case 相关。
         relevant = is_relevant(
             item.source,
             item.content,
@@ -197,40 +170,19 @@ def evaluate_case(
             expected_terms,
         )
 
-        # 如果当前结果相关，则更新相关数量。
         if relevant:
             relevant_count += 1
             relevant_sources.add(item.source.lower())
 
-            # 如果这是第一次发现相关结果，
-            # 则记录它的排名。
             if first_rank == 0:
                 first_rank = index
 
-        # 保存当前召回 Chunk 的评估详情。
         items.append({
-            # 检索排名。
             "rank": index,
-
-            # 知识 Chunk 唯一 ID。
             "chunkId": item.chunk_id,
-
-            # 知识来源。
             "source": item.source,
-
-            # 检索相关度分数。
             "score": item.score,
-
-            # 是否判定为相关结果。
             "relevant": relevant,
-
-            # 知识内容预览。
-            #
-            # split() + join()：
-            # 将多余换行和空格压缩成单个空格。
-            #
-            # [:160]：
-            # 最多保留前 160 个字符。
             "preview": " ".join(
                 item.content.split()
             )[:160],
@@ -239,21 +191,13 @@ def evaluate_case(
     # first_rank > 0 表示至少找到一个相关结果。
     hit = first_rank > 0
 
-    # 返回单个测试 Case 的完整评估数据。
     return {
-        # Case 唯一标识。
         "id": case["id"],
-
-        # 用户问题。
         "query": case["query"],
-
-        # 期望命中的来源。
         "expectedSources": case.get(
             "expectedSources",
             [],
         ),
-
-        # 期望出现的关键词。
         "expectedTerms": case.get(
             "expectedTerms",
             [],
@@ -268,23 +212,11 @@ def evaluate_case(
         "expectedPriority": case.get(
             "expectedPriority",
         ),
-
-        # 实际召回结果。
         "retrieved": items,
-
-        # 是否至少命中一个相关结果。
         "hit": hit,
-
-        # 第一个相关结果的排名。
-        #
-        # 未命中时为 0。
         "firstRelevantRank": first_rank,
 
-        # Recall@K。
-        #
-        # 当前实现采用二值方式：
-        # 有命中 = 1
-        # 无命中 = 0
+        # Recall@K：二值，有命中为 1
         "recallAtK": recall_at_k(
             relevant_sources,
             relevant_count,
@@ -292,37 +224,19 @@ def evaluate_case(
             expected_terms,
         ),
 
-        # Precision@K。
-        #
-        # 计算：
-        #
-        # 相关结果数量 / K
-        #
-        # 例如：
-        # Top 5 中有 2 条相关：
-        # Precision@5 = 2 / 5 = 0.4
+        # Precision@K = 相关结果数 / K
         "precisionAtK": (
             relevant_count / top_k
             if top_k > 0
             else 0.0
         ),
 
-        # Reciprocal Rank。
-        #
-        # 如果第一条相关结果排名为：
-        #
-        # Rank 1 -> 1.0
-        # Rank 2 -> 0.5
-        # Rank 4 -> 0.25
-        #
-        # 完全未命中则为 0。
+        # Reciprocal Rank：1 / 首个相关结果的排名，未命中为 0
         "reciprocalRank": (
             1.0 / first_rank
             if hit
             else 0.0
         ),
-
-        # 计算当前 Case 的 NDCG@K。
         "ndcgAtK": ndcg(items),
     }
 
@@ -350,27 +264,16 @@ def is_relevant(
     两种规则满足任意一个即可。
     """
 
-    # --------------------------------
     # 规则一：来源匹配
-    # --------------------------------
 
-    # 忽略 source 大小写。
     if source.lower() in expected_sources:
         return True
 
-    # --------------------------------
     # 规则二：关键词匹配
-    # --------------------------------
 
-    # 将知识内容统一转换为小写。
     lower = content.lower()
 
-    # 如果内容中出现任意期望关键词，
-    # 则认为该知识 Chunk 与问题相关。
-    #
-    # len(term) >= 2：
-    # 过滤过短关键词，
-    # 避免单字符导致大量误匹配。
+    # 内容含任一期望关键词即视为相关；忽略单字符关键词以减少误匹配
     return any(
         len(term) >= 2
         and term in lower
@@ -513,59 +416,33 @@ def ndcg(
     0.0 -> 没有相关结果。
     """
 
-    # DCG：
-    # 当前检索排序的实际累计折损增益。
+    # DCG：当前排序的累计折损增益
     dcg = 0.0
 
-    # 当前检索结果中的相关文档数量。
     relevant = 0
 
-    # 遍历所有检索结果。
-    #
-    # enumerate 默认从 0 开始。
     for index, item in enumerate(items):
 
-        # 只对相关结果计算贡献。
         if item["relevant"]:
             relevant += 1
 
-            # 当前实现使用：
-            #
-            # 1 / ln(rank + 1)
-            #
-            # 因为 index 从 0 开始，
-            # 所以代码中为 index + 2。
-            #
-            # 排名越靠后，贡献越小。
+            # 增益按 1 / ln(rank + 1) 折损；index 从 0 开始，所以用 index + 2
             dcg += (
                 1.0
                 / math.log(index + 2.0)
             )
 
-    # 如果完全没有相关结果，
-    # NDCG 直接为 0。
     if relevant == 0:
         return 0.0
 
-    # 计算理想排序下的 DCG，即 IDCG。
-    #
-    # 假设所有相关结果都排在最前面：
-    #
-    # Rank 1
-    # Rank 2
-    # Rank 3
-    # ...
+    # IDCG：所有相关结果都排在最前时的 DCG
     ideal = sum(
         1.0 / math.log(index + 2.0)
         for index in range(relevant)
     )
 
-    # NDCG = DCG / IDCG
-    #
-    # 归一化后通常位于 0 ~ 1。
+    # NDCG = DCG / IDCG，取值 0 ~ 1
     return dcg / ideal
-
-
 
 
 if __name__ == "__main__":

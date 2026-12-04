@@ -1,8 +1,8 @@
 # 功能点与单元测试
 
-## 当前结果（2026-11-25）
+## 当前结果（2026-12-04）
 
-在项目虚拟环境（Python 3.12，与 CI 一致）执行 `.venv/Scripts/python.exe -m pytest -q`：**570 passed、32 skipped**（在干净检出的提交上复现）。
+在项目虚拟环境（Python 3.12，与 CI 一致）执行 `.venv/Scripts/python.exe -m pytest -q`：**604 passed、32 skipped**（只含仓库中已提交的测试）。
 系统自带的 Python 3.9 无法收集测试（类型注解语法），必须用 `.venv`。
 
 32 个跳过全部是需要真实服务的集成测试：未设置 `TEST_DATABASE_URL`（MySQL）或 `TEST_REDIS_URL`（Redis）时跳过，
@@ -11,7 +11,7 @@ Redis 原子认领和租约在真实服务上成立；这部分以 CI 结果为�
 
 测试数量不是代码覆盖率，也不是模型效果指标。模型效果见下文“真实模型回放”。
 
-历史记录：2026-09-25 为 114 passed、3 skipped；增加 `tests/test_replay_dataset.py` 后为 215 passed、3 skipped。
+历史记录：2026-11-25 为 570 passed、32 skipped；2026-09-25 为 114 passed、3 skipped；增加 `tests/test_replay_dataset.py` 后为 215 passed、3 skipped。
 
 ## 新编排层（app/contracts、app/orchestration）
 
